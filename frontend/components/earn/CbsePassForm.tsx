@@ -109,7 +109,7 @@ export default function CbsePassForm() {
       <div className="card p-6 sm:p-8">
         <h3 className="text-xl font-bold text-ink">Pay ₹{done.amount} with Google Pay</h3>
         <p className="mt-1 text-sm text-ink-muted">
-          {done.pack}: {done.subjects}{done.code ? <> · code <b className="text-ink">{done.code}</b> applied</> : null}
+          {done.pack}{done.subjects && !done.pack.includes(done.subjects) ? `: ${done.subjects}` : ""}{done.code ? <> · code <b className="text-ink">{done.code}</b> applied</> : null}
         </p>
 
         {upi ? (
@@ -120,6 +120,14 @@ export default function CbsePassForm() {
                 <Smartphone size={20} /> Pay ₹{done.amount} with Google Pay
               </a>
               <p className="mt-2 text-center text-xs text-ink-subtle md:hidden">Opens Google Pay (or PhonePe, Paytm, any UPI app) with everything filled in.</p>
+              {/* Often the form is filled on the student's phone and paid from a parent's: they scan this. */}
+              <div className="mt-5 flex items-center gap-4 rounded-xl border border-line bg-white p-4 md:hidden">
+                <QRCodeSVG value={upi.uri} size={120} level="M" className="shrink-0" />
+                <div className="text-sm">
+                  <div className="font-semibold text-ink">Paying from another phone?</div>
+                  <p className="mt-1 text-ink-muted">Scan this QR code with Google Pay. The amount and reference are already in it.</p>
+                </div>
+              </div>
               <ol className="mt-5 space-y-2 text-sm text-ink-muted md:mt-0">
                 <li className="hidden md:block"><b className="text-ink">1.</b> Open Google Pay on your phone and scan the QR code.</li>
                 <li><b className="text-ink md:hidden">1.</b><b className="hidden text-ink md:inline">2.</b> Check the amount is <b className="text-ink">₹{done.amount}</b> and the note says <b className="font-mono text-ink">{done.reference}</b>.</li>
