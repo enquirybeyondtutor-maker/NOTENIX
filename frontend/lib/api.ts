@@ -263,3 +263,39 @@ export function logout() {
   localStorage.removeItem("notenix_user");
   window.location.href = "/";
 }
+
+// Campus partners. Partner sign-in uses its own token (notenix_partner_token) and its own client, so
+// a partner session never touches, or gets wiped with, a student/admin sign-in.
+export const PARTNER_TOKEN = "notenix_partner_token";
+const partnerApi = axios.create({ baseURL: "/api", headers: { "Content-Type": "application/json" } });
+partnerApi.interceptors.request.use((config) => {
+  if (typeof window !== "undefined") {
+    const t = localStorage.getItem(PARTNER_TOKEN);
+    if (t) config.headers.Authorization = `Bearer ${t}`;
+  }
+  return config;
+});
+
+export type CbsePack = { key: string; label: string; price: number; discount: number; commission: number };
+
+export const partnersAPI = {
+  apply: (data: { full_name: string; email: string; whatsapp: string; college: string; city?: string; upi_id: string }) =>
+    partnerApi.post("/partners/apply", data),
+  config: () => partnerApi.get("/partners/config"),
+  checkCode: (code: string) => partnerApi.get(`/partners/code/${encodeURIComponent(code)}`),
+  leaderboard: () => partnerApi.get("/partners/leaderboard"),
+  requestPass: (data: { parent_name: string; student_name: string; whatsapp: string; email?: string; pack: string; code?: string }) =>
+    partnerApi.post("/partners/referrals", data),
+  login: (email: string) => partnerApi.post("/partners/login", { email }),
+  verify: (email: string, code: string) => partnerApi.post("/partners/login/verify", { email, code }),
+  me: () => partnerApi.get("/partners/me"),
+  // admin (uses the normal admin sign-in)
+  list: () => api.get("/partners"),
+  approve: (id: number, note?: string) => api.post(`/partners/${id}/approve`, { note }),
+  reject: (id: number, note?: string) => api.post(`/partners/${id}/reject`, { note }),
+  referrals: () => api.get("/partners/referrals/all"),
+  confirm: (id: number) => api.post(`/partners/referrals/${id}/confirm`),
+  cancel: (id: number) => api.post(`/partners/referrals/${id}/cancel`),
+  payouts: () => api.get("/partners/payouts"),
+  markPaidOut: (partnerId: number) => api.post(`/partners/payouts/${partnerId}/paid`),
+};

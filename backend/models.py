@@ -458,3 +458,53 @@ class AppSetting(Base):
     key: Mapped[str] = mapped_column(String(80), primary_key=True)
     value: Mapped[str] = mapped_column(Text)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class Partner(Base):
+    """A campus partner (usually a college student) who refers CBSE families with their own code.
+    status: pending → approved (code issued) or rejected. The code is first name + the last two
+    digits of their phone (RAHUL47), with a letter added on a clash, and never changes once issued."""
+    __tablename__ = "partners"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    full_name: Mapped[str] = mapped_column(String(120))
+    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
+    whatsapp: Mapped[str] = mapped_column(String(30), index=True)
+    college: Mapped[str] = mapped_column(String(160))
+    city: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    upi_id: Mapped[str] = mapped_column(String(80))
+    status: Mapped[str] = mapped_column(String(20), default="pending", server_default="pending", index=True)
+    code: Mapped[str | None] = mapped_column(String(20), unique=True, nullable=True, index=True)
+    admin_note: Mapped[str | None] = mapped_column(Text, nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Email sign-in to the partner dashboard (/earn/me).
+    otp_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    otp_expires_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    otp_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+
+
+class Referral(Base):
+    """A family that asked for a CBSE board pass on /cbse, optionally with a partner's code.
+    status: new (waiting for their UPI payment) → paid (admin confirmed) or cancelled.
+    On `paid` the partner's commission is fixed; every 5th paid student of a partner is doubled.
+    payout_status: owed → paid_out once the evening UPI payout is sent."""
+    __tablename__ = "referrals"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    partner_id: Mapped[int | None] = mapped_column(ForeignKey("partners.id"), nullable=True, index=True)
+    code: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    parent_name: Mapped[str] = mapped_column(String(120))
+    student_name: Mapped[str] = mapped_column(String(120))
+    whatsapp: Mapped[str] = mapped_column(String(30), index=True)
+    email: Mapped[str | None] = mapped_column(String(255), nullable=True)
+    pack: Mapped[str] = mapped_column(String(20))
+    price: Mapped[int] = mapped_column(Integer)          # rupees the family pays, after any code discount
+    discount: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(20), default="new", server_default="new", index=True)
+    commission: Mapped[int] = mapped_column(Integer, default=0)  # rupees owed to the partner, set on `paid`
+    is_bonus: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    payout_status: Mapped[str | None] = mapped_column(String(20), nullable=True, index=True)  # owed | paid_out
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    paid_out_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

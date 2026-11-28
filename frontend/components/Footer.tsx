@@ -33,6 +33,7 @@ const COLS = [
     links: [
       { label: "Request a test", href: "/request" },
       { label: "Pricing", href: "/pricing" },
+      { label: "Earn with Notenix", href: "/earn" },
       { label: "Sign in", href: "/login" },
       { label: "Contact", href: "mailto:support@notenix.com" },
     ],

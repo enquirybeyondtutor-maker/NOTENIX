@@ -110,5 +110,8 @@ class Settings(BaseSettings):
     otp_resend_cooldown_seconds: int = 60
     dev_expose_otp: bool = False  # DEV ONLY: return the code in the API response for local testing. Never true in prod.
 
+    # Campus partners / CBSE board pass. A free CBSE paper partners can share (a Notenix link); blank hides it.
+    free_cbse_paper_url: str = ""
+
 
 settings = Settings()

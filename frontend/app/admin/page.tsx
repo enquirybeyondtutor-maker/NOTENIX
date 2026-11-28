@@ -386,7 +386,7 @@ export default function AdminPage() {
   return (
     <PageContainer>
       <PageHeader icon={Shield} title="Admin" subtitle="Manage users, roles and access."
-        actions={<Button href="/admin/requests" size="sm">Test requests &amp; payments</Button>} />
+        actions={<><Button href="/admin/partners" variant="secondary" size="sm">Campus partners</Button><Button href="/admin/requests" size="sm">Test requests &amp; payments</Button></>} />
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard label="Total users" value={overview?.users ?? 0} icon={Users} />
