@@ -112,6 +112,9 @@ class Settings(BaseSettings):
 
     # Campus partners / CBSE board pass. A free CBSE paper partners can share (a Notenix link); blank hides it.
     free_cbse_paper_url: str = ""
+    # Google Pay Business UPI ID for the CBSE Board Pass (e.g. notenix@okaxis). Blank: the UPI ID is
+    # read from PAYMENT_ACCOUNTS instead (any detail that looks like name@bank).
+    cbse_upi_id: str = ""
 
 
 settings = Settings()

@@ -245,11 +245,21 @@ def _reference(r: Referral) -> str:
     return f"NX-C{r.id}"
 
 
+# A UPI ID is name@handle with no dot in the handle (okaxis, ybl, oksbi…), so an email
+# address (name@gmail.com) is never taken for one.
+_UPI_RE = re.compile(r"^[A-Za-z0-9.\-_]{2,256}@[A-Za-z][A-Za-z0-9]{1,63}$")
+
+
 def _upi_id() -> str | None:
-    """The India UPI ID from PAYMENT_ACCOUNTS (the Google Pay Business account)."""
-    for a in _inr_accounts():
-        for k, v in (a.get("details") or {}).items():
-            if "upi" in k.lower() and isinstance(v, str) and "@" in v:
+    """The Google Pay Business UPI ID: CBSE_UPI_ID if set, else the first UPI ID found in
+    PAYMENT_ACCOUNTS (India accounts first), whatever the detail is labelled (UPI ID, VPA, GPay…)."""
+    if _UPI_RE.match((settings.cbse_upi_id or "").strip()):
+        return settings.cbse_upi_id.strip()
+    accts = payment_accounts()
+    inr = [a for a in accts if (a.get("currency") or "").upper() == "INR"]
+    for a in inr + [a for a in accts if a not in inr]:
+        for v in (a.get("details") or {}).values():
+            if isinstance(v, str) and _UPI_RE.match(v.strip()):
                 return v.strip()
     return None
 
