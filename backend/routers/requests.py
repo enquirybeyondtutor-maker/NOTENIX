@@ -125,7 +125,8 @@ _PAPER_HOSTS = ("aqa.org.uk", "pearson.com", "ocr.org.uk", "cambridgeinternation
                 "nsw.gov.au",                                   # NESA (HSC) papers
                 "vcaacorporateprod.prod.acquia-sites.com",      # VCAA's own file host
                 "uat-wp.s3.eu-west-2.amazonaws.com",            # UAT-UK (TMUA, ESAT, TARA) papers
-                "esat-tmua.ac.uk")
+                "esat-tmua.ac.uk",
+                "cbseacademic.nic.in", "cbse.gov.in")                # CBSE sample papers and marking schemes
 PAPER_PHOTOS = 20  # answer photos a student may upload for a whole paper
 
 

@@ -71,7 +71,7 @@ function SignIn({ onDone }: { onDone: () => void }) {
 }
 
 const STATUS: Record<string, { label: string; tone: "success" | "warning" | "neutral" }> = {
-  paid: { label: "Paid", tone: "success" }, new: { label: "Waiting for payment", tone: "warning" }, cancelled: { label: "Cancelled", tone: "neutral" },
+  paid: { label: "Paid", tone: "success" }, new: { label: "Waiting for payment", tone: "warning" }, claimed: { label: "Payment being checked", tone: "warning" }, cancelled: { label: "Cancelled", tone: "neutral" },
 };
 
 export default function PartnerDashboard() {

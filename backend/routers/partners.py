@@ -17,10 +17,11 @@ from config import settings
 from database import get_db
 from models import Partner, Referral
 from security import require_admin, hash_password, verify_password, ALGORITHM
-from services.email import _deliver, in_background, notify_admins, generate_otp
+from services.email import _deliver, in_background, notify_admins, generate_otp, send_notice
 from services import mail_template as T
 from services import cbse
 from routers.payments import payment_accounts
+from urllib.parse import quote
 
 router = APIRouter(prefix="/partners", tags=["partners"])
 
@@ -190,7 +191,10 @@ def _inr_accounts() -> list[dict]:
 @router.get("/config")
 async def config():
     return {
-        "packs": [{"key": k, **v} for k, v in cbse.PACKS.items()],
+        "packs": [{"key": k, **v, "options": [{"key": o[0], "label": o[1]} for o in cbse.OPTIONS[k]]}
+                  for k, v in cbse.PACKS.items()],
+        "marked_per_course": cbse.MARKED_PER_COURSE,
+        "season_end": cbse.SEASON_END.date().isoformat(),
         "board_start": cbse.BOARD_START.isoformat(),
         "bonus_every": cbse.BONUS_EVERY,
         "certificate_at": cbse.CERTIFICATE_AT,
@@ -233,6 +237,7 @@ class ReferralIn(BaseModel):
     whatsapp: str
     email: str | None = None
     pack: str
+    choice: str | None = None
     code: str | None = None
 
 
@@ -240,11 +245,35 @@ def _reference(r: Referral) -> str:
     return f"NX-C{r.id}"
 
 
+def _upi_id() -> str | None:
+    """The India UPI ID from PAYMENT_ACCOUNTS (the Google Pay Business account)."""
+    for a in _inr_accounts():
+        for k, v in (a.get("details") or {}).items():
+            if "upi" in k.lower() and isinstance(v, str) and "@" in v:
+                return v.strip()
+    return None
+
+
+def _upi(r: Referral) -> dict | None:
+    """A UPI payment link (opens Google Pay or any UPI app with the amount and reference
+    filled in) for this request. The same link is shown as a QR code on computers."""
+    pa = _upi_id()
+    if not pa:
+        return None
+    ref = _reference(r)
+    uri = (f"upi://pay?pa={quote(pa, safe='@.')}&pn={quote('Notenix')}&am={r.price}.00&cu=INR"
+           f"&tn={quote(ref + ' Notenix Board Pass')}&tr={quote(ref)}")
+    return {"upi_id": pa, "payee": "Notenix", "amount": r.price, "reference": ref, "uri": uri}
+
+
 @router.post("/referrals")
 async def create_referral(data: ReferralIn, db: AsyncSession = Depends(get_db)):
     pack = cbse.PACKS.get(data.pack)
     if not pack:
         raise HTTPException(422, "Please choose a pack.")
+    opt = cbse.option(data.pack, data.choice)
+    if not opt:
+        raise HTTPException(422, "Please choose the subject(s).")
     parent = " ".join(data.parent_name.split())[:120]
     student = " ".join(data.student_name.split())[:120]
     email = (data.email or "").strip().lower()[:255] or None
@@ -267,17 +296,42 @@ async def create_referral(data: ReferralIn, db: AsyncSession = Depends(get_db)):
     discount = pack["discount"] if partner else 0
     r = Referral(partner_id=partner.id if partner else None, code=partner.code if partner else None,
                  parent_name=parent, student_name=student, whatsapp=phone, email=email,
-                 pack=data.pack, price=pack["price"] - discount, discount=discount)
+                 pack=data.pack, choice=opt[0], price=pack["price"] - discount, discount=discount)
     db.add(r)
     await db.commit()
     in_background(notify_admins(
-        f"CBSE pass request: {student} ({pack['label']})",
-        f"{parent} asked for the {pack['label']} pass and will pay ₹{r.price} by UPI.",
+        f"CBSE pass request: {student} ({pack['label']}, {opt[1]})",
+        f"{parent} asked for the {pack['label']} pass ({opt[1]}) and will pay ₹{r.price} by Google Pay / UPI.",
         "/admin/partners", [("Student", student), ("Parent", parent), ("WhatsApp", phone),
                             ("Amount", f"₹{r.price}"), ("Reference", _reference(r)),
                             ("Partner code", r.code or "none")]))
     return {"id": r.id, "reference": _reference(r), "amount": r.price, "discount": discount,
-            "pack": pack["label"], "code": r.code, "accounts": _inr_accounts()}
+            "pack": pack["label"], "subjects": opt[1], "code": r.code, "upi": _upi(r), "accounts": _inr_accounts()}
+
+
+class ClaimIn(BaseModel):
+    reference: str
+    upi_txn: str | None = None
+
+
+@router.post("/referrals/{rid}/claim")
+async def claim_paid(rid: int, data: ClaimIn, db: AsyncSession = Depends(get_db)):
+    """The family says they've paid: flag it for the team to check in Google Pay Business."""
+    r = await db.get(Referral, rid)
+    if not r or data.reference.strip().upper() != _reference(r):
+        raise HTTPException(404, "Request not found.")
+    if r.status not in ("new", "claimed"):
+        return {"ok": True, "status": r.status}
+    txn = re.sub(r"[^A-Za-z0-9]", "", data.upi_txn or "")[:40] or None
+    r.status, r.claimed_at, r.upi_txn = "claimed", datetime.utcnow(), txn or r.upi_txn
+    await db.commit()
+    in_background(notify_admins(
+        f"Payment to check: {_reference(r)} ₹{r.price}",
+        f"{r.parent_name} says they've paid ₹{r.price} for {r.student_name}'s CBSE Board Pass. "
+        f"Check Google Pay Business, then confirm it in Notenix.",
+        "/admin/partners", [("Reference", _reference(r)), ("Amount", f"₹{r.price}"),
+                            ("UPI reference", r.upi_txn or "not given"), ("WhatsApp", r.whatsapp)]))
+    return {"ok": True, "status": r.status}
 
 
 # ---------------------------------------------------------------- partner sign-in and dashboard
@@ -362,7 +416,7 @@ async def me(p: Partner = Depends(current_partner), db: AsyncSession = Depends(g
     return {
         "full_name": p.full_name, "code": p.code, "college": p.college, "upi_id": p.upi_id,
         "students_paid": len(paid),
-        "students_waiting": sum(1 for r in refs if r.status == "new"),
+        "students_waiting": sum(1 for r in refs if r.status in ("new", "claimed")),
         "earned_total": sum(r.commission for r in paid),
         "earned_today": sum(r.commission for r in paid if r.paid_at and r.paid_at.date() == today),
         "owed": sum(r.commission for r in paid if r.payout_status == "owed"),
@@ -388,6 +442,9 @@ def _ref_row(r: Referral, partners: dict) -> dict:
         "id": r.id, "reference": _reference(r), "parent_name": r.parent_name, "student_name": r.student_name,
         "whatsapp": r.whatsapp, "email": r.email, "pack": r.pack,
         "pack_label": cbse.PACKS.get(r.pack, {}).get("label", r.pack),
+        "subjects": (cbse.option(r.pack, r.choice) or (None, r.choice or "", []))[1],
+        "claimed_at": r.claimed_at.isoformat() if r.claimed_at else None, "upi_txn": r.upi_txn,
+        "user_id": r.user_id,
         "price": r.price, "discount": r.discount, "status": r.status, "code": r.code,
         "partner": {"id": p.id, "name": p.full_name} if p else None,
         "commission": r.commission, "is_bonus": r.is_bonus, "payout_status": r.payout_status,
@@ -416,9 +473,10 @@ async def confirm_referral(rid: int, _: object = Depends(require_admin), db: Asy
     r = await db.get(Referral, rid)
     if not r:
         raise HTTPException(404, "Request not found.")
-    if r.status != "new":
+    if r.status not in ("new", "claimed"):
         raise HTTPException(409, f"This request is already {r.status}.")
     r.status, r.paid_at = "paid", datetime.utcnow()
+    login = await _open_pass(db, r)
     if r.partner_id:
         before = (await db.execute(select(func.count(Referral.id)).where(
             Referral.partner_id == r.partner_id, Referral.status == "paid", Referral.id != r.id))).scalar() or 0
@@ -427,7 +485,12 @@ async def confirm_referral(rid: int, _: object = Depends(require_admin), db: Asy
         r.commission = base * 2 if r.is_bonus else base
         r.payout_status = "owed"
     await db.commit()
-    return _ref_row(r, await _partners_for(db, [r]))
+    row = _ref_row(r, await _partners_for(db, [r]))
+    if login:
+        row["login"] = login
+        if r.email:
+            in_background(_send_login_email(r, login))
+    return row
 
 
 @router.post("/referrals/{rid}/cancel")
@@ -435,7 +498,7 @@ async def cancel_referral(rid: int, _: object = Depends(require_admin), db: Asyn
     r = await db.get(Referral, rid)
     if not r:
         raise HTTPException(404, "Request not found.")
-    if r.status != "new":
+    if r.status not in ("new", "claimed"):
         raise HTTPException(409, "Only a request that hasn't been paid can be cancelled.")
     r.status = "cancelled"
     await db.commit()
@@ -486,3 +549,51 @@ async def mark_paid_out(pid: int, _: object = Depends(require_admin), db: AsyncS
     await db.commit()
     in_background(_send_payout_email(p, amount, len(refs)))
     return {"ok": True, "amount": amount}
+
+
+# ---------------------------------------------------------------- opening the pass
+
+async def _open_pass(db: AsyncSession, r: Referral) -> dict | None:
+    """Payment confirmed: make the student's Notenix login and open the pack's courses until the
+    end of the board season. Returns the login (password shown once) for the team to send."""
+    from models import User
+    from routers.admin import _free_id, _new_password
+    from services import courses as course_svc
+    opt = cbse.option(r.pack, r.choice)
+    if not opt:
+        return None
+    if r.user_id:
+        u = await db.get(User, r.user_id)
+        password = None
+    else:
+        email = await _free_id(r.student_name, db)
+        password = _new_password()
+        u = User(email=email, full_name=r.student_name, role="student", password_hash=hash_password(password),
+                 is_verified=True, token_version=0, needs_activation=False,
+                 parent_email=r.email, parent_phone=r.whatsapp, billing_currency="INR", price_tier="normal")
+        db.add(u)
+        await db.flush()
+        r.user_id = u.id
+    for c in opt[2]:
+        await course_svc.grant(u, c, "until", db, until=cbse.SEASON_END)
+    u.board_pass_until = cbse.SEASON_END
+    first = T.first_name(r.parent_name, "")
+    login = {"user_id": u.id, "email": u.email, "password": password, "subjects": opt[1]}
+    if password:
+        msg = (f"Namaste{(' ' + first) if first else ''}! {T.first_name(r.student_name)}'s Notenix Board Pass "
+               f"({opt[1]}) is ready.\n\nSign in: {T.site('/login')}\nID: {u.email}\nPassword: {password}\n\n"
+               f"After signing in, open Board prep for the past papers and tutor marking. Best of luck for the boards!")
+        login["whatsapp_url"] = f"https://wa.me/{_digits(r.whatsapp)}?text={quote(msg)}"
+    return login
+
+
+async def _send_login_email(r: Referral, login: dict) -> None:
+    if not login.get("password"):
+        return
+    body = (f"{escape(T.first_name(r.student_name))}'s Notenix Board Pass ({escape(login['subjects'])}) is ready. "
+            f"Sign in with ID <b>{escape(login['email'])}</b> and password <b>{escape(login['password'])}</b>, "
+            f"then open <b>Board prep</b> for the past paper library and tutor marking.")
+    text = (f"{T.first_name(r.student_name)}'s Notenix Board Pass is ready.\nID: {login['email']}\n"
+            f"Password: {login['password']}\nSign in: {T.site('/login')}")
+    await send_notice(r.email, "Your Notenix Board Pass is ready", "Your Board Pass is ready", body, text,
+                      "/login", "Sign in to Notenix", audience="parent")

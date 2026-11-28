@@ -304,6 +304,12 @@ async def migrate_note_kinds():
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS sat_test_date VARCHAR(10)"))
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS sat_target INTEGER"))
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS sat_emails JSON"))
+            # CBSE Board Pass (services/cbse.py): the pass end date, and what a family chose and paid.
+            await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS board_pass_until TIMESTAMP"))
+            await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS choice VARCHAR(20)"))
+            await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS claimed_at TIMESTAMP"))
+            await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS upi_txn VARCHAR(40)"))
+            await conn.execute(text("ALTER TABLE referrals ADD COLUMN IF NOT EXISTS user_id INTEGER REFERENCES users(id)"))
         else:
             ucols = {c[1] for c in (await conn.execute(text("PRAGMA table_info(users)"))).all()}
             if "billing_currency" not in ucols:
@@ -317,9 +323,14 @@ async def migrate_note_kinds():
                              ("notify_email", "VARCHAR(255)"), ("notify_email_at", "TIMESTAMP"),
                              ("help_plan", "VARCHAR(20)"), ("help_until", "TIMESTAMP"), ("sg_level", "VARCHAR(20)"),
                              ("help_emails", "JSON"), ("sat_since", "TIMESTAMP"), ("sat_test_date", "VARCHAR(10)"),
-                             ("sat_target", "INTEGER"), ("sat_emails", "JSON")):
+                             ("sat_target", "INTEGER"), ("sat_emails", "JSON"), ("board_pass_until", "TIMESTAMP")):
                 if col not in ucols:
                     await conn.execute(text(f"ALTER TABLE users ADD COLUMN {col} {typ}"))
+            rcols = {c[1] for c in (await conn.execute(text("PRAGMA table_info(referrals)"))).all()}
+            for col, typ in (("choice", "VARCHAR(20)"), ("claimed_at", "TIMESTAMP"), ("upi_txn", "VARCHAR(40)"),
+                             ("user_id", "INTEGER")):
+                if rcols and col not in rcols:
+                    await conn.execute(text(f"ALTER TABLE referrals ADD COLUMN {col} {typ}"))
             tcols = {c[1] for c in (await conn.execute(text("PRAGMA table_info(tests)"))).all()}
             if "ks3_slot" not in tcols:
                 await conn.execute(text("ALTER TABLE tests ADD COLUMN ks3_slot VARCHAR(20)"))

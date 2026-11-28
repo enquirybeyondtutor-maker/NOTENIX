@@ -21,7 +21,7 @@ api.interceptors.response.use(
       // (request a test, KS3, guides, Ask a Tutor, home) the visitor simply stays, signed out.
       const path = window.location.pathname;
       const PRIVATE = ["/dashboard", "/tests", "/homework", "/teacher", "/admin", "/quiz", "/progress", "/practice",
-        "/marking", "/settings", "/requests", "/pay", "/leaderboard", "/notes", "/help"];
+        "/marking", "/settings", "/requests", "/pay", "/leaderboard", "/notes", "/help", "/board-prep"];
       if (!path.startsWith("/login") && PRIVATE.some((p) => path === p || path.startsWith(p + "/"))) {
         window.location.href = `/login?returnTo=${encodeURIComponent(path + window.location.search)}`;
       }
@@ -284,8 +284,9 @@ export const partnersAPI = {
   config: () => partnerApi.get("/partners/config"),
   checkCode: (code: string) => partnerApi.get(`/partners/code/${encodeURIComponent(code)}`),
   leaderboard: () => partnerApi.get("/partners/leaderboard"),
-  requestPass: (data: { parent_name: string; student_name: string; whatsapp: string; email?: string; pack: string; code?: string }) =>
+  requestPass: (data: { parent_name: string; student_name: string; whatsapp: string; email?: string; pack: string; choice?: string; code?: string }) =>
     partnerApi.post("/partners/referrals", data),
+  claimPaid: (id: number, reference: string, upi_txn?: string) => partnerApi.post(`/partners/referrals/${id}/claim`, { reference, upi_txn }),
   login: (email: string) => partnerApi.post("/partners/login", { email }),
   verify: (email: string, code: string) => partnerApi.post("/partners/login/verify", { email, code }),
   me: () => partnerApi.get("/partners/me"),
@@ -298,4 +299,10 @@ export const partnersAPI = {
   cancel: (id: number) => api.post(`/partners/referrals/${id}/cancel`),
   payouts: () => api.get("/partners/payouts"),
   markPaidOut: (partnerId: number) => api.post(`/partners/payouts/${partnerId}/paid`),
+};
+
+// Board prep: the student side of the CBSE Board Pass (normal student sign-in).
+export const cbseAPI = {
+  hub: () => api.get("/cbse/hub"),
+  mark: (course: string, paper: string) => api.post("/cbse/mark", { course, paper }),
 };

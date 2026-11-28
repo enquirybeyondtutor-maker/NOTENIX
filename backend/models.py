@@ -67,6 +67,8 @@ class User(Base):
     # Doubt Help / Ask a Tutor (services/doubt.py): plan trial|doubt|plus, when it ends, the student's
     # Singapore level (Sec 1 .. JC 2) and which plan emails have gone out.
     help_plan: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    # CBSE Board Pass holder until this date (shows the Board prep tab). services/cbse.py
+    board_pass_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     help_until: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     sg_level: Mapped[str | None] = mapped_column(String(20), nullable=True)
     help_emails: Mapped[list | None] = mapped_column(JSON, nullable=True)
@@ -499,6 +501,7 @@ class Referral(Base):
     whatsapp: Mapped[str] = mapped_column(String(30), index=True)
     email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     pack: Mapped[str] = mapped_column(String(20))
+    choice: Mapped[str | None] = mapped_column(String(20), nullable=True)   # subject(s) for packs with a choice
     price: Mapped[int] = mapped_column(Integer)          # rupees the family pays, after any code discount
     discount: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(20), default="new", server_default="new", index=True)
@@ -508,3 +511,6 @@ class Referral(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
     paid_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     paid_out_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    claimed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)   # family pressed "I've paid"
+    upi_txn: Mapped[str | None] = mapped_column(String(40), nullable=True)         # UPI reference they gave
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)  # account made on confirm
