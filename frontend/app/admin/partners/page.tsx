@@ -14,10 +14,12 @@ type Partner = {
 };
 type Ref = {
   id: number; reference: string; parent_name: string; student_name: string; whatsapp: string; email: string | null;
-  pack_label: string; price: number; discount: number; status: "new" | "paid" | "cancelled"; code: string | null;
+  pack_label: string; subjects: string; price: number; discount: number; status: "new" | "claimed" | "paid" | "cancelled"; code: string | null;
+  claimed_at: string | null; upi_txn: string | null; user_id: number | null;
   partner: { id: number; name: string } | null; commission: number; is_bonus: boolean; payout_status: string | null;
   created_at: string | null;
 };
+type Login = { email: string; password: string | null; subjects: string; whatsapp_url?: string };
 type Payout = { partner_id: number; name: string; code: string; upi_id: string; whatsapp: string; amount: number; students: number; bonuses: number };
 
 const VIEWS = [
@@ -51,10 +53,11 @@ export default function AdminPartnersPage() {
   const [refs, setRefs] = useState<Ref[]>([]);
   const [pays, setPays] = useState<Payout[]>([]);
   const [pTab, setPTab] = useState<Partner["status"]>("pending");
-  const [rTab, setRTab] = useState<Ref["status"]>("new");
+  const [rTab, setRTab] = useState<"new" | "paid" | "cancelled">("new");
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState("");
+  const [login, setLogin] = useState<(Login & { student: string }) | null>(null);
 
   const loadAll = () => Promise.all([
     partnersAPI.list().then(({ data }) => setPartners(data)),
@@ -87,7 +90,7 @@ export default function AdminPartnersPage() {
   const owedTotal = pays.reduce((s, p) => s + p.amount, 0);
   const counts: Record<View, number> = {
     partners: partners.filter((p) => p.status === "pending").length,
-    requests: refs.filter((r) => r.status === "new").length,
+    requests: refs.filter((r) => r.status === "new" || r.status === "claimed").length,
     payouts: pays.length,
   };
 
@@ -157,22 +160,46 @@ export default function AdminPartnersPage() {
       {view === "requests" && (
         <>
           <Tabs value={rTab} onChange={setRTab} items={[
-            { key: "new", label: `Waiting for payment (${refs.filter((r) => r.status === "new").length})` },
+            { key: "new", label: `Waiting for payment (${refs.filter((r) => r.status === "new" || r.status === "claimed").length})` },
             { key: "paid", label: `Paid (${refs.filter((r) => r.status === "paid").length})` },
             { key: "cancelled", label: `Cancelled (${refs.filter((r) => r.status === "cancelled").length})` },
           ]} />
-          {rTab === "new" && <p className="mb-4 text-sm text-ink-muted">Match each UPI payment by its reference (NX-C…) and amount, then confirm it. Confirming fixes the partner&apos;s commission and adds it to tonight&apos;s payouts. Then give the family their Notenix login.</p>}
-          {refs.filter((r) => r.status === rTab).length === 0 ? (
+          {rTab === "new" && <p className="mb-4 text-sm text-ink-muted">Check Google Pay Business for the reference (NX-C…) and amount, then press Payment received. That makes the student&apos;s login, opens their subjects until 15 April, fixes any partner commission, and gives you a WhatsApp message with the login to send.</p>}
+          {login && (
+            <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-5" role="status">
+              <div className="font-semibold text-emerald-900">{login.student}&apos;s Board Pass is open ({login.subjects})</div>
+              {login.password ? (
+                <>
+                  <p className="mt-1 text-sm text-emerald-900">Login ID <b className="font-mono">{login.email}</b> · Password <b className="font-mono">{login.password}</b>. The password is shown only now.</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {login.whatsapp_url && (
+                      <a href={login.whatsapp_url} target="_blank" rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 rounded-lg bg-[#1FA855] px-3 py-2 text-sm font-semibold text-white hover:bg-[#178A45]">
+                        Send login on WhatsApp
+                      </a>
+                    )}
+                    <Button size="sm" variant="secondary" onClick={() => copy(`ID: ${login.email}\nPassword: ${login.password}`)}>
+                      <Copy size={14} /> {copied.startsWith("ID:") ? "Copied" : "Copy login"}
+                    </Button>
+                    <Button size="sm" variant="ghost" onClick={() => setLogin(null)}>Done</Button>
+                  </div>
+                </>
+              ) : <p className="mt-1 text-sm text-emerald-900">Added to their existing login {login.email}.</p>}
+            </div>
+          )}
+          {refs.filter((r) => (rTab === "new" ? r.status === "new" || r.status === "claimed" : r.status === rTab)).length === 0 ? (
             <EmptyState icon={Receipt} title="Nothing here" desc={rTab === "new" ? "Requests from /boards show up here." : "None yet."} />
           ) : (
             <div className="space-y-3">
-              {refs.filter((r) => r.status === rTab).map((r) => (
+              {refs.filter((r) => (rTab === "new" ? r.status === "new" || r.status === "claimed" : r.status === rTab))
+                .sort((a, b) => Number(b.status === "claimed") - Number(a.status === "claimed")).map((r) => (
                 <div key={r.id} className="card flex flex-col gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-mono text-sm font-bold text-ink">{r.reference}</span>
                       <span className="font-semibold text-ink">₹{r.price}</span>
-                      <span className="text-sm text-ink-muted">{r.pack_label}</span>
+                      <span className="text-sm text-ink-muted">{r.pack_label}: <b className="text-ink">{r.subjects}</b></span>
+                      {r.status === "claimed" && <Badge tone="success">Says paid{r.upi_txn ? ` · UPI ${r.upi_txn}` : ""}</Badge>}
                       {r.code ? <Badge tone="brand">{r.code} · {r.partner?.name}</Badge> : <Badge>No code</Badge>}
                       {r.is_bonus && <Badge tone="warning">5th student: double</Badge>}
                     </div>
@@ -185,9 +212,12 @@ export default function AdminPartnersPage() {
                       {r.status === "paid" && r.partner && <span>Partner earns <b className="text-ink">₹{r.commission}</b>{r.payout_status === "paid_out" ? " (sent)" : " (tonight)"}</span>}
                     </div>
                   </div>
-                  {r.status === "new" && (
+                  {(r.status === "new" || r.status === "claimed") && (
                     <div className="flex shrink-0 gap-2">
-                      <Button size="sm" loading={busy === `c${r.id}`} onClick={() => run(`c${r.id}`, () => partnersAPI.confirm(r.id))}><Check size={14} /> Payment received</Button>
+                      <Button size="sm" loading={busy === `c${r.id}`} onClick={() => run(`c${r.id}`, async () => {
+                        const { data } = await partnersAPI.confirm(r.id);
+                        if (data.login) setLogin({ ...data.login, student: r.student_name });
+                      })}><Check size={14} /> Payment received</Button>
                       <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => run(`x${r.id}`, () => partnersAPI.cancel(r.id))}><X size={14} /> Cancel</Button>
                     </div>
                   )}

@@ -22,6 +22,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   // App surfaces get the nav but not the marketing footer.
   const isAppSurface =
     pathname.startsWith("/dashboard") ||
+    pathname.startsWith("/board-prep") ||
     pathname.startsWith("/tests") ||
     pathname.startsWith("/homework") ||
     pathname.startsWith("/teacher") ||

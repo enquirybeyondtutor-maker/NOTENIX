@@ -128,6 +128,8 @@ def _user_dict(u: User) -> dict:
         "notify_email": getattr(u, "notify_email", None),
         "help_plan": getattr(u, "help_plan", None) if doubt.live(u) else None,
         "help_until": u.help_until.isoformat() if getattr(u, "help_until", None) else None,
+        # CBSE Board Pass holder: shows the Board prep tab (routers/cbse.py)
+        "board_pass": bool(getattr(u, "board_pass_until", None) and u.board_pass_until > datetime.utcnow()),
         "sg_level": getattr(u, "sg_level", None),
         # Show the "get homework by email" prompt: a student with no inbox of their own on file.
         "ask_notify_email": role == "student" and not student_inbox(u),

@@ -111,6 +111,9 @@ export default function Navbar() {
     // insert Practice right after My Tests
     links = [...STUDENT_LINKS.slice(0, 2), { href: "/practice", label: "Practice", icon: PenLine }, ...STUDENT_LINKS.slice(2)];
   }
+  if (isAuthed && !isTeacher && user?.board_pass) {
+    links = [...links.slice(0, 1), { href: "/board-prep", label: "Board prep", icon: GraduationCap }, ...links.slice(1)];
+  }
   if (isAuthed && !isTeacher && user?.sat) {
     links = [...links.slice(0, 1), { href: "/sat/practice", label: "SAT", icon: GraduationCap }, ...links.slice(1)];
   }
