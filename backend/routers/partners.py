@@ -129,15 +129,16 @@ async def _send_code_email(p: Partner) -> None:
     heading = f"You're in, {first}! Your code is {p.code}"
     body = (T.para(f"Welcome to Notenix Campus Partners. Share your code with CBSE Class 10 and 12 "
                    f"students you know. When they join Notenix with it, you earn ₹75–₹200 for each "
-                   f"student, paid to your UPI ({escape(p.upi_id)}) the same day. Every 5th student pays double.")
+                   f"student, paid to your UPI ({escape(p.upi_id)}) the same day. Every 5th student pays double. "
+                   f"Your dashboard has ready-made WhatsApp messages and a status poster with your code: "
+                   f"sign in with this email address.")
             + T.info_table([("Your code", f"<b>{escape(p.code or '')}</b>"),
                             ("Paid to", escape(p.upi_id))]))
     html = T.layout(preheader=f"Your Notenix partner code: {p.code}", heading=heading, body=body,
-                    buttons=[(T.site(f"/earn?code={p.code}#share"), "Get your share messages")],
-                    tagline="Campus Partners")
+                    buttons=[(T.site("/earn/me"), "Open your dashboard")], tagline="Campus Partners")
     text = (f"{heading}\n\nShare {p.code} with CBSE Class 10 and 12 students. You earn ₹75–₹200 per "
-            f"student, paid to {p.upi_id} the same day.\nReady-made messages to send: "
-            f"{T.site(f'/earn?code={p.code}#share')}" + T.text_footer())
+            f"student, paid to {p.upi_id} the same day.\nYour dashboard has ready-made messages and your poster "
+            f"(sign in with this email): {T.site('/earn/me')}" + T.text_footer())
     await _deliver(p.email, heading, html, text)
 
 
