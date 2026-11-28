@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { UserPlus, Share2, Wallet, CheckCircle2, ArrowRight, Check, Award, ChevronDown } from "lucide-react";
+import { UserPlus, Share2, Wallet, CheckCircle2, Award, ChevronDown, MessageCircle, ArrowRight, Check } from "lucide-react";
 import { SITE } from "@/lib/site";
 import PartnerForm from "@/components/PartnerForm";
-import ShareKit from "@/components/ShareKit";
 import { BoardCountdown, EarningsCalculator, Leaderboard } from "@/components/earn/EarnWidgets";
 import { CERTIFICATE_AT } from "@/lib/cbse";
 
@@ -10,7 +9,7 @@ const FAQ: [string, string][] = [
   ["Do I need to be in college?", "No. Most partners are college students, but anyone 18 or older with a UPI ID can join."],
   ["Is there a joining fee or a target?", "No fee and no target. Refer one student or fifty. You earn for every student who pays."],
   ["When exactly do I get paid?", "Once a student's payment reaches us and is confirmed, your earning is added to that evening's payout. We send payouts by UPI by 8 pm and email you when it's sent."],
-  ["What if a parent forgets to enter my code?", "Send them the link from your share messages: it fills in your code for them. If they still forget, ask them to WhatsApp us with your code before they pay."],
+  ["What if a parent forgets to enter my code?", "Send them the link from the messages in your dashboard: it fills in your code for them. If they still forget, ask them to WhatsApp us with your code before they pay."],
   ["Can I refer students in other cities?", "Yes. Notenix is online, so any CBSE Class 10 or 12 student in India can join with your code."],
   ["How does the double payout work?", "Every 5th student who pays with your code earns you double: refer 5, get paid for 6; refer 10, get paid for 12. It keeps going and counts for the whole board season."],
   ["Can I use my own code?", "No. Codes are for people you refer. A code used by its own partner, or on their own number or email, isn't accepted."],
@@ -50,13 +49,13 @@ export default function EarnPage() {
   return (
     <div>
       <section className="relative overflow-hidden bg-[#0B1F3A] text-white">
-        {/* faint dot grid + one warm glow behind the payout cards */}
+        {/* faint dot grid + a warm glow behind the bill */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 opacity-[0.07] [background-image:radial-gradient(#fff_1px,transparent_1px)] [background-size:22px_22px]" />
-        <div aria-hidden="true" className="pointer-events-none absolute -right-40 top-10 h-[520px] w-[520px] rounded-full bg-[#F2B84B] opacity-[0.12] blur-[120px]" />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-32 top-16 h-[520px] w-[520px] rounded-full bg-[#F2B84B] opacity-[0.14] blur-[120px]" />
 
-        <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-4 pb-20 pt-14 sm:px-6 lg:grid-cols-[1.15fr_0.85fr] lg:pb-24 lg:pt-20">
+        <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-5 pb-16 pt-12 sm:px-6 lg:grid-cols-[1.25fr_0.75fr] lg:gap-10 lg:pb-20 lg:pt-20">
           <div>
-            <h1 className="text-[2.6rem] font-bold leading-[1.02] tracking-tight sm:text-6xl lg:text-[4.25rem]">
+            <h1 className="text-[2.3rem] font-extrabold leading-[1.04] tracking-[-0.025em] min-[400px]:text-[2.6rem] sm:text-6xl xl:text-[4.25rem]">
               Refer 2 students.
               <br />
               <span className="relative inline-block text-[#F2B84B]">
@@ -72,76 +71,73 @@ export default function EarnPage() {
               Share your code with CBSE Class 10 and 12 students you know. Earn{" "}
               <b className="text-white">₹75–₹200 for every student</b> who joins Notenix, paid to your UPI the same day.
             </p>
-            <div className="mt-9 flex flex-wrap items-center gap-3">
-              <a href="#apply" className="group inline-flex items-center gap-2 rounded-xl bg-[#F2B84B] px-6 py-3.5 font-semibold text-[#0B1F3A] shadow-[0_8px_30px_-8px_rgba(242,184,75,0.6)] transition-all hover:bg-[#FFD58A]">
-                Get my code <ArrowRight size={18} className="transition-transform group-hover:translate-x-0.5" />
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row sm:items-center">
+              {/* A tear-off coupon: label on the left, a sample code stub past the perforation. */}
+              <a href="#apply"
+                className="group relative flex items-stretch rounded-xl bg-[#F2B84B] text-[#0B1F3A] shadow-[0_10px_34px_-10px_rgba(242,184,75,0.75)] transition-all hover:-translate-y-0.5 hover:bg-[#FFD58A] sm:inline-flex">
+                <span className="flex flex-1 flex-col justify-center py-3 pl-6 pr-5 text-left">
+                  <span className="text-lg font-extrabold leading-tight">Get my code</span>
+                  <span className="text-xs font-semibold text-[#0B1F3A]/70">Free · takes 2 minutes</span>
+                </span>
+                <span aria-hidden="true" className="my-2 flex items-center gap-2 border-l-2 border-dashed border-[#0B1F3A]/35 px-5 font-mono text-sm font-bold tracking-wider">
+                  YOURNAME47
+                  <ArrowRight size={16} className="transition-transform group-hover:translate-x-1" />
+                </span>
               </a>
-              <a href="#how" className="inline-flex items-center rounded-xl px-6 py-3.5 font-semibold text-white ring-1 ring-white/25 transition-colors hover:bg-white/10">
+              <a href="#how" className="inline-flex items-center justify-center rounded-xl px-7 py-4 font-semibold text-white ring-1 ring-white/25 transition-colors hover:bg-white/10">
                 How it works
               </a>
             </div>
-            <ul className="mt-9 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-300">
+            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-300">
               {["Free to join", "No targets", "Paid by 8 pm, same day"].map((t) => (
                 <li key={t} className="flex items-center gap-2"><CheckCircle2 size={16} className="text-[#F2B84B]" /> {t}</li>
               ))}
             </ul>
             <BoardCountdown className="mt-8" />
             <p className="mt-6 text-sm text-slate-400">
-              Already a partner?{" "}
-              <a href="/earn/me" className="font-semibold text-white underline-offset-4 hover:underline">Open your dashboard</a>
+              Already a partner? <a href="/earn/me" className="font-semibold text-white hover:underline">Open your dashboard</a>
             </p>
           </div>
 
-          {/* What tonight looks like: two payouts landing, plus the next bonus */}
-          <div className="relative mx-auto w-full max-w-sm lg:max-w-none">
-            <div className="absolute -left-6 -top-8 z-10 hidden rotate-[-8deg] items-center gap-2 rounded-2xl bg-white px-3 py-2 text-[#0B1F3A] shadow-xl sm:flex">
-              <svg width="38" height="38" viewBox="0 0 250 250" aria-hidden="true">
-                <path d="M40 112 C 60 70, 190 70, 210 112" fill="#FFD58A" stroke="#F2B84B" strokeWidth="8" />
-                <path d="M28 112 H222 L206 176 C 200 204, 176 218, 150 218 H100 C 74 218, 50 204, 44 176 Z" fill="#F2B84B" />
-                <path d="M28 112 H222" stroke="#E0A030" strokeWidth="10" strokeLinecap="round" />
-              </svg>
-              <span className="text-sm font-bold leading-tight">₹300 =<br />biryani night</span>
+          {/* The pitch as a bill: two referrals paid for tonight's biryani. */}
+          <div className="relative mx-auto w-full max-w-[350px] pt-6 lg:mr-0">
+            <div className="absolute -left-3 top-0 z-10 flex -rotate-3 items-center gap-2.5 rounded-xl bg-white py-2 pl-2 pr-3.5 text-[#0B1F3A] shadow-xl sm:-left-10">
+              <span className="grid h-8 w-8 place-items-center rounded-full bg-emerald-100 text-emerald-700"><Check size={16} strokeWidth={3} /></span>
+              <span className="leading-tight">
+                <span className="block text-sm font-bold">₹150 received</span>
+                <span className="block text-[11px] text-slate-500">UPI · Notenix payout · 7:58 pm</span>
+              </span>
             </div>
-
-            <div className="space-y-3">
-              {[
-                { time: "7:58 pm", who: "Aarav · Class 10 Maths + Science" },
-                { time: "6:12 pm", who: "Diya · Class 10 Maths + Science" },
-              ].map((p, i) => (
-                <div key={p.time}
-                  className={`flex items-center gap-4 rounded-2xl bg-white p-4 text-[#0B1F3A] shadow-[0_20px_50px_-20px_rgba(0,0,0,0.6)] ${i === 1 ? "opacity-80 lg:ml-8" : ""}`}>
-                  <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-emerald-100 text-emerald-700">
-                    <Check size={20} strokeWidth={3} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline justify-between gap-2">
-                      <span className="text-lg font-bold">₹150 received</span>
-                      <span className="text-xs text-slate-500">{p.time}</span>
-                    </div>
-                    <div className="truncate text-sm text-slate-600">Notenix payout · code RAHUL47</div>
-                    <div className="truncate text-xs text-slate-500">{p.who}</div>
-                  </div>
-                </div>
-              ))}
-
-              <div className="rounded-2xl bg-[#132C4F] p-5 ring-1 ring-white/10 lg:mr-8">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="font-semibold text-white">Next double payout</span>
-                  <span className="text-slate-300">3 of 5 students</span>
-                </div>
-                <div className="mt-3 grid grid-cols-5 gap-1.5" aria-hidden="true">
-                  {[0, 1, 2, 3, 4].map((n) => (
-                    <span key={n} className={`h-2.5 rounded-full ${n < 3 ? "bg-[#F2B84B]" : n === 4 ? "bg-[#F2B84B]/30 ring-1 ring-[#F2B84B]" : "bg-white/15"}`} />
-                  ))}
-                </div>
-                <p className="mt-3 text-sm text-slate-300">2 more and your 5th student pays you <b className="text-[#F2B84B]">double</b>.</p>
+            <div className="relative rotate-[1.5deg] bg-[#FFFDF7] px-6 pb-8 pt-9 font-mono text-[13px] leading-relaxed text-[#1d1d1b] shadow-[0_24px_60px_-20px_rgba(0,0,0,0.7)]
+              [mask-image:linear-gradient(#000,#000),radial-gradient(circle_at_8px_100%,transparent_7px,#000_7.5px)]
+              [mask-position:0_0,0_100%] [mask-repeat:no-repeat,repeat-x] [mask-size:100%_calc(100%-8px),16px_8px]">
+              <div className="text-center">
+                <div className="text-base font-bold tracking-wide">CAMPUS BIRYANI CO.</div>
+                <div className="text-[11px] text-[#6b6b66]">Order #4471 · Tonight, 8:42 pm</div>
               </div>
+              <div className="my-4 border-t border-dashed border-[#bdbab0]" />
+              <div className="flex justify-between"><span>Chicken biryani ×2</span><span>₹300</span></div>
+              <div className="flex justify-between text-[#6b6b66]"><span>Extra raita</span><span>free</span></div>
+              <div className="my-4 border-t border-dashed border-[#bdbab0]" />
+              <div className="text-[11px] font-bold tracking-wide text-[#6b6b66]">PAID WITH</div>
+              <div className="mt-1 flex justify-between"><span>Aarav, Class 10</span><span>₹150</span></div>
+              <div className="flex justify-between"><span>Diya, Class 10</span><span>₹150</span></div>
+              <div className="text-[11px] text-[#6b6b66]">Notenix payout · code RAHUL47</div>
+              <div className="my-4 border-t border-dashed border-[#bdbab0]" />
+              <div className="flex items-end justify-between">
+                <span className="text-base font-bold">TOTAL</span>
+                <span className="text-2xl font-bold">₹300</span>
+              </div>
+              <div className="absolute bottom-[4.6rem] left-[38%] -rotate-12 rounded-md border-[3px] border-[#1a8f4a] px-2.5 py-0.5 font-sans text-xl font-black tracking-widest text-[#1a8f4a] opacity-80">
+                PAID
+              </div>
+              <div className="mt-8 text-center text-[11px] text-[#6b6b66]">Thank you. Refer again soon!</div>
             </div>
           </div>
         </div>
 
         <div className="relative border-t border-white/10 bg-[#081830]">
-          <dl className="mx-auto grid max-w-6xl grid-cols-1 divide-y divide-white/10 px-4 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:px-6">
+          <dl className="mx-auto grid max-w-6xl grid-cols-1 divide-y divide-white/10 px-5 sm:grid-cols-3 sm:divide-x sm:divide-y-0 sm:px-6">
             {[
               { k: "Per student", v: "₹75–₹200" },
               { k: "Paid", v: "Same day, by 8 pm" },
@@ -224,15 +220,19 @@ export default function EarnPage() {
           </div>
         </div>
 
-        <div id="share" className="mt-16 scroll-mt-20">
-          <span className="eyebrow">What to send</span>
-          <h2 className="mt-2 text-2xl font-bold tracking-tight text-ink">Ready-made messages, just add your code</h2>
-          <p className="mt-2 max-w-2xl text-ink-muted">
-            Copy one, or send it straight on WhatsApp. Feel free to make it sound like you.
-          </p>
-          <div className="mt-6">
-            <ShareKit />
+        <div className="mt-16 flex flex-col gap-6 rounded-2xl bg-[#E7F7EE] p-6 sm:flex-row sm:items-center sm:justify-between sm:p-8">
+          <div className="flex items-start gap-4">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-[#1FA855] text-white"><MessageCircle size={20} /></span>
+            <div>
+              <h2 className="text-xl font-bold text-ink">We give you everything to send</h2>
+              <p className="mt-1 max-w-2xl text-sm leading-relaxed text-slate-700">
+                Once you&apos;re approved, your partner dashboard has ready-made WhatsApp messages for students and parents
+                (English and Hinglish), a status poster with your code on it, and a link that applies your code for them.
+                One tap to send.
+              </p>
+            </div>
           </div>
+          <a href="#apply" className="shrink-0 rounded-xl bg-[#0B1F3A] px-5 py-3 text-center font-semibold text-white transition-colors hover:bg-[#132C4F]">Get my code</a>
         </div>
 
         <div className="mt-16">

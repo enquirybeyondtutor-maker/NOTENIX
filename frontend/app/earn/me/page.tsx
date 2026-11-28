@@ -151,9 +151,18 @@ export default function PartnerDashboard() {
         </div>
       </div>
 
+      <div id="share" className="mt-10 scroll-mt-20">
+        <h2 className="text-lg font-bold text-ink">What to send</h2>
+        <p className="mt-1 text-sm text-ink-muted">
+          Ready-made messages with your code and link already in. Copy one or send it straight on WhatsApp, and make it
+          sound like you. Download the poster for your WhatsApp status.
+        </p>
+        <div className="mt-4"><ShareKit initialCode={me.code} /></div>
+      </div>
+
       <h2 className="mt-10 text-lg font-bold text-ink">Your students</h2>
       {me.referrals.length === 0 ? (
-        <p className="card mt-3 p-6 text-sm text-ink-muted">No one has used your code yet. Send your first message below!</p>
+        <p className="card mt-3 p-6 text-sm text-ink-muted">No one has used your code yet. Send your first message above!</p>
       ) : (
         <div className="card mt-3 overflow-x-auto">
           <table className="w-full min-w-[560px] text-left text-sm">
@@ -176,9 +185,6 @@ export default function PartnerDashboard() {
           </table>
         </div>
       )}
-
-      <h2 className="mt-10 text-lg font-bold text-ink">Share your code</h2>
-      <div className="mt-3"><ShareKit initialCode={me.code} /></div>
     </div>
   );
 }

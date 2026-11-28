@@ -11,9 +11,9 @@ export function BoardCountdown({ className }: { className?: string }) {
   useEffect(() => setDays(daysToBoards()), []);
   if (days === null || days <= 0) return null;
   return (
-    <div className={cn("inline-flex items-center gap-3 rounded-full bg-white/5 py-1.5 pl-1.5 pr-4 text-sm ring-1 ring-white/15", className)}>
-      <span className="rounded-full bg-[#F2B84B] px-2.5 py-0.5 font-bold text-[#0B1F3A]">{days} days</span>
-      <span className="text-slate-200">until CBSE boards start (16 Feb). Families are buying now.</span>
+    <div className={cn("flex items-center gap-3 rounded-2xl bg-white/5 p-1.5 pr-4 text-sm ring-1 ring-white/15 sm:inline-flex sm:rounded-full", className)}>
+      <span className="shrink-0 whitespace-nowrap rounded-xl bg-[#F2B84B] px-3 py-1.5 font-bold text-[#0B1F3A] sm:rounded-full">{days} days</span>
+      <span className="text-slate-200">until CBSE boards (16 Feb). Families are buying now.</span>
     </div>
   );
 }
