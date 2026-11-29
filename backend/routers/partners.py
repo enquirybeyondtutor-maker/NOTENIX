@@ -271,9 +271,10 @@ def _upi(r: Referral) -> dict | None:
     if not pa:
         return None
     ref = _reference(r)
-    uri = (f"upi://pay?pa={quote(pa, safe='@.')}&pn={quote('Notenix')}&am={r.price}.00&cu=INR"
+    name = settings.cbse_upi_name or "Notenix"   # Google Pay shows the account's registered name anyway
+    uri = (f"upi://pay?pa={quote(pa, safe='@.')}&pn={quote(name)}&am={r.price}.00&cu=INR"
            f"&tn={quote(ref + ' Notenix Board Pass')}&tr={quote(ref)}")
-    return {"upi_id": pa, "payee": "Notenix", "amount": r.price, "reference": ref, "uri": uri}
+    return {"upi_id": pa, "payee": name, "amount": r.price, "reference": ref, "uri": uri}
 
 
 @router.post("/referrals")

@@ -130,7 +130,7 @@ export default function CbsePassForm() {
               </div>
               <ol className="mt-5 space-y-2 text-sm text-ink-muted md:mt-0">
                 <li className="hidden md:block"><b className="text-ink">1.</b> Open Google Pay on your phone and scan the QR code.</li>
-                <li><b className="text-ink md:hidden">1.</b><b className="hidden text-ink md:inline">2.</b> Check the amount is <b className="text-ink">₹{done.amount}</b> and the note says <b className="font-mono text-ink">{done.reference}</b>.</li>
+                <li><b className="text-ink md:hidden">1.</b><b className="hidden text-ink md:inline">2.</b> Check it says <b className="text-ink">{upi.payee.toUpperCase()}</b> (the company behind Notenix), the amount is <b className="text-ink">₹{done.amount}</b> and the note says <b className="font-mono text-ink">{done.reference}</b>.</li>
                 <li><b className="text-ink md:hidden">2.</b><b className="hidden text-ink md:inline">3.</b> Pay, then come back here and press <b className="text-ink">I&apos;ve paid</b>.</li>
               </ol>
               <div className="mt-5 grid gap-2 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
