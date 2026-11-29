@@ -112,9 +112,9 @@ class Settings(BaseSettings):
 
     # Campus partners / CBSE board pass. A free CBSE paper partners can share (a Notenix link); blank hides it.
     free_cbse_paper_url: str = ""
-    # Google Pay Business UPI ID for the CBSE Board Pass (Beyond Groups, Nov 2026). Set CBSE_UPI_ID to
-    # change it; blank falls back to PAYMENT_ACCOUNTS (any detail that looks like name@bank).
-    cbse_upi_id: str = "8102997807@okbizaxis"
+    # UPI ID the CBSE Board Pass is paid to. Set CBSE_UPI_ID on Render; never put it in this file
+    # (the repository is public). Blank falls back to PAYMENT_ACCOUNTS (any detail like name@bank).
+    cbse_upi_id: str = ""
     cbse_upi_name: str = "Beyond Groups"   # the account's registered name, which Google Pay shows
 
 
