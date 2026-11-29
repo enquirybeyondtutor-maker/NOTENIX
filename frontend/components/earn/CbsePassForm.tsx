@@ -135,10 +135,8 @@ export default function CbsePassForm() {
               </ol>
               <div className="mt-5 grid gap-2 rounded-xl bg-slate-50 p-4 text-sm sm:grid-cols-2">
                 <div>
-                  <div className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">UPI ID</div>
-                  <button type="button" onClick={() => copy(upi.upi_id)} className="mt-0.5 inline-flex items-center gap-1.5 font-mono font-semibold text-ink">
-                    {upi.upi_id} {copied === upi.upi_id ? <Check size={14} className="text-emerald-600" /> : <Copy size={13} className="text-ink-subtle" />}
-                  </button>
+                  <div className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">Paying to</div>
+                  <div className="mt-0.5 font-semibold text-ink">{upi.payee.toUpperCase()}</div>
                 </div>
                 <div>
                   <div className="text-xs font-semibold uppercase tracking-wide text-ink-subtle">Reference</div>
