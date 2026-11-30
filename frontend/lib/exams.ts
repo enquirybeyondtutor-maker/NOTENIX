@@ -3,6 +3,7 @@
 // original — never copy College Board / UAT-UK / exam-board papers.
 
 import { AU_NZ_EXAMS } from "./examsAuNz";
+import { MATHS27_FOR_EXAM } from "./maths2027";
 
 export interface SampleQuestion {
   question: string;
@@ -814,6 +815,8 @@ const COURSE_FOR_SLUG: Record<string, string> = {
 };
 
 export function enrolHref(slug: string): string {
+  // GCSE / IGCSE Maths pages sell the 2027 course (season or monthly): lib/maths2027.ts
+  if (MATHS27_FOR_EXAM[slug]) return `/maths-2027/${MATHS27_FOR_EXAM[slug]}`;
   const course = COURSE_FOR_SLUG[slug];
   return course ? `/revision/checkout?course=${course}` : "/revision/checkout";
 }

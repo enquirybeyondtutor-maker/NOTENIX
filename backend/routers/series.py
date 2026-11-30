@@ -1,5 +1,6 @@
 """Notenix TMUA Mock Series (January 2027): public info, enrol & pay, and the student's series view.
-See services/tmua_series.py for how access and mock release work."""
+See services/tmua_series.py for how access and mock release work.
+Also the GCSE / IGCSE Maths 2027 courses (/series/maths27/<gcse|igcse>): services/maths_2027.py."""
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -106,3 +107,95 @@ async def tmua_mine(user: User = Depends(get_current_user), db: AsyncSession = D
         await series.sync_assignments(user, db)
     used = await series.requests_this_week(user, db) if member else 0
     return {"member": member, **series.public_info(), "requests_left": max(0, series.REQUESTS_PER_WEEK - used)}
+
+
+# ── GCSE / IGCSE Maths 2027 courses ─────────────────────────────────────────
+
+def _maths27(slug: str) -> dict:
+    from services import maths_2027
+    if slug not in maths_2027.COURSES:
+        raise HTTPException(404, "Unknown course")
+    return maths_2027.COURSES[slug]
+
+
+def _maths27_link(amount: int) -> str:
+    return {349: settings.pay_link_349, 299: getattr(settings, "pay_link_299", ""),
+            69: getattr(settings, "pay_link_69", "")}.get(amount, "") or ""
+
+
+@router.get("/maths27/{slug}")
+async def maths27_info(slug: str):
+    from routers.payments import payment_accounts
+    from services import maths_2027
+    _maths27(slug)
+    info = maths_2027.public_info(slug)
+    info["accounts"] = payment_accounts()
+    info["pay_links"] = {"season": _maths27_link(info["season"]["amount"]), "month": _maths27_link(info["month"]["amount"])}
+    return info
+
+
+class Maths27EnrolIn(EnrolIn):
+    plan: str = "season"   # season | month
+
+
+@router.post("/maths27/{slug}/enrol")
+async def maths27_enrol(slug: str, data: Maths27EnrolIn, db: AsyncSession = Depends(get_db)):
+    """Enrol & pay in one step (season or one month). A new account stays locked until the payment is confirmed.
+    A student already on the monthly plan pays the next month here too."""
+    from services import maths_2027
+    c = _maths27(slug)
+    if data.plan not in maths_2027.PLANS:
+        raise HTTPException(400, "Choose the season or the monthly plan.")
+    email = data.email.strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1] or len(data.password) < 8 or not data.full_name.strip():
+        raise HTTPException(400, "Enter your name, a valid email and a password of at least 8 characters.")
+    if not (data.payer_name or "").strip():
+        raise HTTPException(400, "Please tell us the name of the person who paid.")
+    now = datetime.utcnow()
+    if now >= maths_2027.ENDS:
+        raise HTTPException(400, f"Enrolment for the {c['name']} has closed.")
+    user = (await db.execute(select(User).where(
+        (User.email == email) | (User.notify_email == email)))).scalars().first()
+    if user:
+        if not verify_password(data.password, user.password_hash):
+            raise HTTPException(400, f"That email already has a Notenix account (user ID {user.email}). "
+                                     "Enter that account's password to add the course to it.")
+        until = await maths_2027.paid_until(user, c["key"], db)
+        if until and (data.plan == "season" or until >= maths_2027.ENDS):
+            raise HTTPException(400, f"You're already enrolled on the {c['name']}. Sign in to see your tests.")
+        if getattr(user, "access_kind", None) == "free":
+            user.access_kind, user.access_until = "pending", now
+    else:
+        from routers.admin import _free_id
+        login_id = await _free_id(data.full_name, db, domain=settings.ks3_id_domain)   # priya@notenix.com
+        user = User(email=login_id, notify_email=email, full_name=data.full_name.strip()[:120],
+                    password_hash=hash_password(data.password), role="student", is_verified=True)
+        db.add(user)
+        user.access_kind, user.access_until = "pending", now   # locked until the payment is confirmed
+    await db.flush()
+    open_claim = (await db.execute(select(Payment).where(
+        Payment.user_id == user.id, Payment.course == c["key"], Payment.status == "claimed"))).scalars().first()
+    if open_claim:
+        raise HTTPException(400, f"We already have your payment (reference {open_claim.reference}) and are checking it.")
+    p_info = maths_2027.price(data.plan, now)
+    p = Payment(
+        user_id=user.id, purpose="course", course=c["key"],
+        reference=f"NX-{c['ref']}{user.id}{'M' if data.plan == 'month' else ''}",
+        amount=p_info["amount"], currency=p_info["currency"],
+        paid_via=(data.paid_via or "")[:80] or None,
+        payer_name=(data.payer_name or "")[:120] or None,
+        payer_note=(data.payer_note or "")[:1000] or None, payer_dob=clean_dob(data.payer_dob), payer_country=clean_country(data.payer_country),
+    )
+    db.add(p)
+    await db.commit()
+    await db.refresh(p)
+    plan_txt = "one month" if data.plan == "month" else ("the season, early-bird price" if p_info["early"] else "the season")
+    await notify_admins(
+        f"Payment to check: {p.reference} ({c['name']})",
+        f"{user.full_name} (user ID {user.email}, email {user.notify_email or user.email}) enrolled on the "
+        f"{c['name']} ({plan_txt}) and says they paid £{p.amount:g} via {p.paid_via or 'bank transfer'}. "
+        f"Payer: {p.payer_name}. Note: {p.payer_note or '-'}",
+        "/admin/requests",
+    )
+    return {"reference": p.reference, "amount": p.amount, "currency": p.currency, "plan": data.plan,
+            "login_id": user.email, "email": user.notify_email or user.email}

@@ -193,6 +193,10 @@ export const seriesAPI = {
   tmuaEnrol: (data: { full_name: string; email: string; password: string; paid_via?: string; payer_name?: string; payer_note?: string; payer_dob?: string; payer_country?: string }) =>
     api.post("/series/tmua/enrol", data),
   tmuaMine: () => api.get("/series/tmua/mine"),
+  // GCSE / IGCSE Maths 2027 courses: slug "gcse" | "igcse", plan "season" | "month"
+  maths27: (slug: string) => api.get(`/series/maths27/${slug}`),
+  maths27Enrol: (slug: string, data: { plan: string; full_name: string; email: string; password: string; paid_via?: string; payer_name?: string; payer_note?: string; payer_dob?: string; payer_country?: string }) =>
+    api.post(`/series/maths27/${slug}/enrol`, data),
 };
 
 export const paymentsAPI = {

@@ -476,9 +476,11 @@ async def review(payment_id: int, data: ReviewIn, admin: User = Depends(require_
     if data.approve and (p.purpose == "course" or (p.purpose == "revision" and p.course)):
         # One course for a year (renewing early adds the year on to the current end date).
         # A bundle payment switches on every course in the bundle.
-        from services import tmua_series
+        from services import tmua_series, maths_2027
         if p.course == tmua_series.KEY:   # fixed-term series: open until the January 2027 test window ends
             await tmua_series.grant(user, db, payment_id=p.id)
+        elif maths_2027.is_key(p.course):   # GCSE/IGCSE Maths 2027: the season, or one more month
+            await maths_2027.grant(user, p, db)
         else:
             for c in (course_svc.bundle_courses(p.course) if course_svc.is_bundle(p.course) else [p.course]):
                 await course_svc.grant(user, c, "year", db, payment_id=p.id)
@@ -533,6 +535,12 @@ async def review(payment_id: int, data: ReviewIn, admin: User = Depends(require_
         extra = ("Your place on the TMUA Mock Series is confirmed. Sign in at notenix.com: the Baseline Mock is waiting "
                  "in Tests, and each mock appears there at 10 a.m. UK time on its date. Stuck on a topic? Request a topic set "
                  "from Request a test (up to 2 a week).")
+    from services import maths_2027
+    if maths_2027.is_key(p.course):
+        period = ("for the next month" if float(p.amount) == maths_2027.MONTH_PRICE
+                  else "until the summer 2027 exams")
+        extra = (f"{course_label} is now on {period}. Sign in at notenix.com: your topic tests are in Tests, "
+                 "and a full mock paper opens every Sunday. Upload your working and a tutor marks it by Tuesday.")
     try:
         from services.welcome_guide import guide
         await send_payment_result(user, data.approve, what, p.amount, p.currency, p.reference, extra,

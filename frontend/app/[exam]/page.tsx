@@ -10,6 +10,8 @@ import FactValue from "@/components/FactValue";
 import { hasEngine } from "@/lib/examApi";
 import TmuaSeriesPrice from "@/components/TmuaSeriesPrice";
 import { SERIES } from "@/lib/tmuaSeries";
+import Maths2027Offer from "@/components/Maths2027Offer";
+import { MATHS27_FOR_EXAM } from "@/lib/maths2027";
 
 // Only the exams in lib/exams.ts exist; anything else 404s (static routes like /pricing win anyway).
 export const dynamicParams = false;
@@ -127,6 +129,9 @@ export default async function ExamPage({ params }: { params: Promise<{ exam: str
           )}
         </div>
       </section>
+
+      {/* GCSE / IGCSE Maths: the 2027 course (topic tests + a mock every Sunday) */}
+      {MATHS27_FOR_EXAM[exam.slug] && <Maths2027Offer slug={MATHS27_FOR_EXAM[exam.slug]} />}
 
       {/* TMUA only: point mock-seekers at the TMUA Mock Series */}
       {exam.slug === "tmua" && (
