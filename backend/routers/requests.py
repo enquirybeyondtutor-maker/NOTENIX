@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from config import settings
 from database import get_db
-from models import User, Test, TestAssignment, TestAttempt, TestRequest, Payment
+from models import User, Test, TestAssignment, TestAttempt, TestRequest, Payment, HOME_ORG_ID
 from security import get_current_user, require_admin, hash_password, create_token, is_free_account
 from services.email import send_assignment_email, send_request_cancelled, notify_admins
 from routers.payments import reference_for
@@ -161,7 +161,7 @@ async def _start_marked_paper(db: AsyncSession, req: TestRequest, student: User,
     scheme = (f"Official mark scheme: {ms}\n\n" if ms else "") + (
         "Mark against the official mark scheme. Give the raw mark out of the paper total in your feedback, "
         "and award marks here as a percentage (out of 100). List the 2–3 topics to work on next.")
-    owner = (await db.execute(select(User).where(User.role == "admin").order_by(User.id))).scalars().first()
+    owner = (await db.execute(select(User).where(User.role == "admin", User.org_id == HOME_ORG_ID).order_by(User.id))).scalars().first()
     test = Test(
         owner_id=(owner.id if owner else student.id), title=f"Marked past paper: {label}"[:200],
         subject=(req.subject or p.course or req.exam)[:60], topic=(p.name or "Past paper")[:120], level=req.exam,

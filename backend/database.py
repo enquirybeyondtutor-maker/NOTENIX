@@ -77,7 +77,7 @@ async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     import asyncio
-    for step in (run_migrations, migrate_note_kinds, _load_ks3_content):
+    for step in (migrate_orgs, run_migrations, migrate_note_kinds, _load_ks3_content):
         for attempt in range(3):  # a deploy can briefly overlap the old instance
             try:
                 await step()
@@ -118,6 +118,34 @@ async def bootstrap_admin():
         u.token_version = (u.token_version or 0) + 1
         await db.commit()
     print(f"[bootstrap] admin ready: {email}")
+
+
+async def migrate_orgs():
+    """Institutes (multi-tenancy): make sure the home organisation (Beyond Tutors, id 1) exists,
+    then give every existing account an org_id pointing at it. Additive and idempotent."""
+    from sqlalchemy import text
+    async with engine.begin() as raw:
+        conn = _SafeConn(raw)
+        have = (await conn.execute(text("SELECT id FROM organisations WHERE id = 1"))).first()
+        if not have:
+            domain = (settings.student_id_domain or "beyondtutors.com").strip().lower()
+            await conn.execute(text(
+                "INSERT INTO organisations (id, slug, name, login_domain, support_email, is_active, created_at) "
+                "VALUES (1, 'beyond-tutors', 'Beyond Tutors', :d, :s, :t, CURRENT_TIMESTAMP)"
+            ), {"d": domain, "s": settings.support_email, "t": True})
+            if engine.dialect.name == "postgresql":  # keep the id sequence past the row we inserted by hand
+                await conn.execute(text(
+                    "SELECT setval(pg_get_serial_sequence('organisations', 'id'), "
+                    "GREATEST((SELECT MAX(id) FROM organisations), 1))"))
+        if engine.dialect.name == "postgresql":
+            await conn.execute(text(
+                "ALTER TABLE users ADD COLUMN IF NOT EXISTS org_id INTEGER DEFAULT 1 REFERENCES organisations(id)"))
+            await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_users_org_id ON users (org_id)"))
+        else:
+            cols = {c[1] for c in (await conn.execute(text("PRAGMA table_info(users)"))).all()}
+            if "org_id" not in cols:
+                await conn.execute(text("ALTER TABLE users ADD COLUMN org_id INTEGER DEFAULT 1"))
+        await conn.execute(text("UPDATE users SET org_id = 1 WHERE org_id IS NULL"))
 
 
 async def run_migrations():

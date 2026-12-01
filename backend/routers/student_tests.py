@@ -7,7 +7,7 @@ from datetime import datetime, timedelta
 
 from database import get_db
 from models import User, Test, TestAssignment, TestAttempt
-from security import get_current_user, ai_marks_for
+from security import get_current_user, ai_marks_for, same_org
 from services.grading import grade_mcq, grade_written, estimate_grade, _pending_written_results
 from config import settings
 from services.answer_pdf import pdf_to_answer_pages
@@ -92,6 +92,9 @@ async def join_by_link(token: str, user: User = Depends(get_current_user), db: A
     Returns the assignment_id (existing or newly created) so the client can open it."""
     test = (await db.execute(select(Test).where(Test.share_token == token))).scalar_one_or_none()
     if not test:
+        raise HTTPException(404, "This test link is invalid or has been disabled.")
+    owner = await db.get(User, test.owner_id)
+    if owner is None or not same_org(owner, user):   # a link only works inside the teacher's institute
         raise HTTPException(404, "This test link is invalid or has been disabled.")
 
     assignment = (await db.execute(

@@ -7,7 +7,7 @@ import { invalidateInbox } from "@/lib/inbox";
 import { useAuthGuard } from "@/lib/guard";
 import { Spinner } from "@/components/ui/Page";
 import { Button } from "@/components/ui/Button";
-import { Logo } from "@/components/ui/Logo";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { cn, humanize } from "@/lib/utils";
 import { MathText } from "@/components/MathText";
 import LockedTest, { type UnlockInfo } from "@/components/LockedTest";
@@ -387,7 +387,7 @@ export default function AttemptTestPage() {
       {/* Exam top bar */}
       <header className="flex items-center justify-between border-b border-line bg-white px-4 py-3 sm:px-6">
         <div className="flex items-center gap-3">
-          <Logo href={null} />
+          <BrandLogo href={null} />
           <div className="hidden border-l border-line pl-3 sm:block">
             <div className="text-sm font-semibold text-ink">{test.title}</div>
             <div className="text-xs text-ink-subtle">

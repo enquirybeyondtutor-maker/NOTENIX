@@ -1,0 +1,523 @@
+"""Institutes: the console a tutoring company uses to run Notenix under its own name, and the
+platform pages where the Notenix team creates and manages those institutes.
+
+/org/{slug}/public, /org/{slug}/logo   anyone (sign-in page branding, email logo)
+/org/...                               the institute's own admins (role "admin" in that institute)
+/platform/orgs...                      Notenix platform admins only
+
+An institute admin only ever sees and changes users, tests and marks inside their own institute.
+Its accounts skip Beyond Tutors' parent activation and pricing: the institute bills its own families.
+"""
+import csv
+import io
+from datetime import datetime, timedelta
+
+from fastapi import APIRouter, Depends, HTTPException, Response
+from pydantic import BaseModel
+from sqlalchemy import select, func
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from database import get_db
+from models import Organisation, User, Test, TestAssignment, TestAttempt, ClassNote, HOME_ORG_ID
+from routers.admin import _new_password, _free_id
+from security import require_org_admin, require_admin, hash_password, org_id_of, in_home_org, is_admin
+from services import courses as course_svc
+from services import orgs as svc
+from services.email import is_mailbox
+
+router = APIRouter(tags=["institutes"])
+
+ROLES = ("student", "teacher", "admin")
+MAX_BULK = 500
+
+
+# ── Schemas ──────────────────────────────────────────────────────────────────
+
+class OrgSettingsIn(BaseModel):
+    name: str | None = None
+    logo: str | None = None            # data URI; "" removes the logo
+    brand_color: str | None = None     # "#5444DC"; "" resets
+    support_email: str | None = None
+
+
+class NewUserIn(BaseModel):
+    full_name: str
+    role: str = "student"
+    login: str | None = None           # the part before @; blank = from the name
+    parent_email: str | None = None
+    notify_email: str | None = None    # the student's own inbox for homework emails
+
+
+class BulkIn(BaseModel):
+    csv: str                           # header row: full_name,role,parent_email,notify_email (role optional)
+
+
+class ActiveIn(BaseModel):
+    active: bool
+
+
+class RoleIn(BaseModel):
+    role: str
+
+
+class NewOrgIn(BaseModel):
+    name: str
+    slug: str
+    country: str | None = None
+    plan: str = "pilot"
+    max_students: int | None = None
+    library_courses: list[str] = []
+    support_email: str | None = None
+    monthly_fee: float | None = None   # what they pay Notenix per month
+    fee_currency: str = "USD"
+    admin_name: str                    # the institute's first admin (usually the owner)
+
+
+class OrgUpdateIn(BaseModel):
+    name: str | None = None
+    country: str | None = None
+    plan: str | None = None
+    max_students: int | None = None
+    clear_max_students: bool = False
+    library_courses: list[str] | None = None
+    is_active: bool | None = None
+    monthly_fee: float | None = None
+    fee_currency: str | None = None
+
+
+# ── Helpers ──────────────────────────────────────────────────────────────────
+
+def _bad(e: ValueError):
+    raise HTTPException(400, str(e))
+
+
+async def _my_org(user: User, db: AsyncSession, org_id: int | None = None) -> Organisation:
+    """The institute this console call acts on: the admin's own; or, for a Notenix platform admin
+    (the super-admin over every institute), whichever institute they pass as ?org_id=."""
+    if org_id is not None and is_admin(user):
+        org = await db.get(Organisation, org_id)
+        if not org or org.id == HOME_ORG_ID:
+            raise HTTPException(404, "Institute not found")
+        return org
+    if in_home_org(user):
+        # Beyond Tutors runs its own accounts from /admin (with BT pricing and parent activation).
+        raise HTTPException(400, "Beyond Tutors accounts are managed on the Admin page.")
+    org = await db.get(Organisation, org_id_of(user))
+    if not org:
+        raise HTTPException(404, "Institute not found")
+    return org
+
+
+async def _org_user(org: Organisation, user_id: int, db: AsyncSession) -> User:
+    u = await db.get(User, user_id)
+    if not u or u.org_id != org.id:   # never reveal whether the id exists elsewhere
+        raise HTTPException(404, "User not found")
+    return u
+
+
+def _iso(dt) -> str | None:
+    """UTC timestamp the browser reads as UTC (the database stores naive UTC)."""
+    return dt.isoformat() + "Z" if dt else None
+
+
+def _user_row(u: User) -> dict:
+    return {
+        "id": u.id, "login": u.email, "full_name": u.full_name, "role": u.role or "student",
+        "is_active": bool(u.is_active), "parent_email": u.parent_email, "notify_email": u.notify_email,
+        "last_active": _iso(u.last_active),
+        "created_at": _iso(u.created_at),
+    }
+
+
+def _settings_row(org: Organisation) -> dict:
+    return {**svc.public_org(org), "country": org.country, "plan": org.plan, "max_students": org.max_students,
+            "is_active": org.is_active, "monthly_fee": org.monthly_fee, "fee_currency": org.fee_currency,
+            "library_courses": [{"key": k, "name": course_svc.course_name(k)} for k in (org.library_courses or [])]}
+
+
+def _clean_email(value: str | None, what: str) -> str | None:
+    v = (value or "").strip().lower()
+    if not v:
+        return None
+    if not is_mailbox(v) or "@" not in v or "." not in v.rsplit("@", 1)[1]:
+        raise HTTPException(400, f"{what} must be a real email address.")
+    return v[:255]
+
+
+async def _create_user(org: Organisation, data: NewUserIn, db: AsyncSession, seats: list[int | None]) -> tuple[User, str]:
+    """Adds (not commits) one account. seats = [students still allowed] (None = no limit), shared by a batch."""
+    name = (data.full_name or "").strip()[:120]
+    if len(name) < 2:
+        raise ValueError("Please enter the person's full name.")
+    role = (data.role or "student").strip().lower()
+    if role not in ROLES:
+        raise ValueError("Role must be student, teacher or admin.")
+    if role == "student" and seats[0] is not None:
+        if seats[0] <= 0:
+            raise ValueError(f"Your plan allows {org.max_students} students. Contact Notenix to add more seats.")
+        seats[0] -= 1
+    if data.login:
+        local = "".join(ch for ch in data.login.strip().lower().split("@")[0] if ch.isalnum() or ch in ".-_")
+        if not local:
+            raise ValueError("The user ID can only use letters, numbers, dots and dashes.")
+        login = f"{local}@{org.login_domain}"
+        if (await db.execute(select(User.id).where(User.email == login))).first():
+            raise ValueError(f"{login} is already taken.")
+    else:
+        login = await _free_id(name, db, domain=org.login_domain)
+    password = _new_password()
+    u = User(org_id=org.id, email=login, full_name=name, role=role, password_hash=hash_password(password),
+             is_verified=True, is_active=True, token_version=0, needs_activation=False,
+             parent_email=_clean_email(data.parent_email, "Parent email"),
+             notify_email=_clean_email(data.notify_email, "Student email"))
+    db.add(u)
+    await db.flush()   # so the next generated ID in a batch sees this one
+    return u, password
+
+
+# ── Public: branding for the sign-in page and emails ─────────────────────────
+
+@router.get("/org/{slug}/public")
+async def org_public(slug: str, db: AsyncSession = Depends(get_db)):
+    org = (await db.execute(select(Organisation).where(Organisation.slug == slug.lower()))).scalar_one_or_none()
+    if not org or org.id == HOME_ORG_ID or not org.is_active:
+        raise HTTPException(404, "Institute not found")
+    return svc.public_org(org)
+
+
+@router.get("/org/{slug}/logo")
+async def org_logo(slug: str, db: AsyncSession = Depends(get_db)):
+    org = (await db.execute(select(Organisation).where(Organisation.slug == slug.lower()))).scalar_one_or_none()
+    got = svc.logo_bytes(org) if org else None
+    if not got:
+        raise HTTPException(404, "No logo")
+    body, ctype = got
+    return Response(body, media_type=ctype, headers={
+        "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff"})
+
+
+# ── The institute's own console ──────────────────────────────────────────────
+
+@router.get("/org/me")
+async def my_org(admin: User = Depends(require_org_admin), db: AsyncSession = Depends(get_db), org_id: int | None = None):
+    org = await _my_org(admin, db, org_id)
+    used = await svc.seat_count(org.id, db)
+    return {**_settings_row(org), "students_used": used}
+
+
+@router.put("/org/me")
+async def update_my_org(data: OrgSettingsIn, admin: User = Depends(require_org_admin), db: AsyncSession = Depends(get_db), org_id: int | None = None):
+    org = await _my_org(admin, db, org_id)
+    try:
+        if data.name is not None:
+            name = data.name.strip()[:120]
+            if len(name) < 2:
+                raise ValueError("Please enter your institute's name.")
+            org.name = name
+        if data.logo is not None:
+            org.logo = svc.check_logo(data.logo) if data.logo else None
+        if data.brand_color is not None:
+            org.brand_color = svc.check_color(data.brand_color) if data.brand_color else None
+    except ValueError as e:
+        _bad(e)
+    if data.support_email is not None:
+        org.support_email = _clean_email(data.support_email, "Support email")
+    await db.commit()
+    return await my_org(admin, db, org_id)
+
+
+@router.get("/org/overview")
+async def org_overview(admin: User = Depends(require_org_admin), db: AsyncSession = Depends(get_db), org_id: int | None = None):
+    org = await _my_org(admin, db, org_id)
+    members = select(User.id).where(User.org_id == org.id)
+    count = lambda q: db.execute(q)  # noqa: E731
+    by_role = dict((await db.execute(select(User.role, func.count()).where(User.org_id == org.id, User.is_active == True)  # noqa: E712
+                                     .group_by(User.role))).all())
+    month = datetime.utcnow() - timedelta(days=30)
+    tests = (await count(select(func.count()).select_from(Test).where(Test.owner_id.in_(members)))).scalar() or 0
+    done = (await count(select(func.count()).select_from(TestAttempt).join(Test, Test.id == TestAttempt.test_id)
+                        .where(Test.owner_id.in_(members), TestAttempt.completed_at >= month))).scalar() or 0
+    waiting = (await count(select(func.count()).select_from(TestAttempt).join(Test, Test.id == TestAttempt.test_id)
+                           .where(Test.owner_id.in_(members), TestAttempt.status == "awaiting_marking"))).scalar() or 0
+    notes = (await count(select(func.count()).select_from(ClassNote).where(ClassNote.owner_id.in_(members)))).scalar() or 0
+    active_week = (await count(select(func.count()).select_from(User).where(
+        User.org_id == org.id, User.role == "student", User.last_active >= datetime.utcnow() - timedelta(days=7)))).scalar() or 0
+    return {"students": by_role.get("student", 0), "teachers": by_role.get("teacher", 0), "admins": by_role.get("admin", 0),
+            "max_students": org.max_students, "students_active_this_week": active_week,
+            "tests": tests, "tests_completed_30_days": done, "awaiting_marking": waiting, "notes_and_homework": notes}
+
+
+@router.get("/org/users")
+async def org_users(role: str | None = None, admin: User = Depends(require_org_admin), db: AsyncSession = Depends(get_db), org_id: int | None = None):
+    org = await _my_org(admin, db, org_id)
+    q = select(User).where(User.org_id == org.id).order_by(User.role, User.full_name)
+    if role in ROLES:
+        q = q.where(User.role == role)
+    return [_user_row(u) for u in (await db.execute(q)).scalars().all()]
+
+
+@router.post("/org/users")
+async def org_add_user(data: NewUserIn, admin: User = Depends(require_org_admin), db: AsyncSession = Depends(get_db), org_id: int | None = None):
+    """Create one account. The password is shown once, here; it is never stored in plain text."""
+    org = await _my_org(admin, db, org_id)
+    try:
+        u, password = await _create_user(org, data, db, [await svc.seats_left(org, db)])
+    except ValueError as e:
+        _bad(e)
+    await db.commit()
+    return {"user": _user_row(u), "password": password}
+
+
+@router.post("/org/users/bulk")
+async def org_bulk_add(data: BulkIn, admin: User = Depends(require_org_admin), db: AsyncSession = Depends(get_db), org_id: int | None = None):
+    """Create many accounts from CSV (full_name,role,parent_email,notify_email). Rows that fail are
+    reported and skipped; the rest are created. Passwords are returned once, here."""
+    org = await _my_org(admin, db, org_id)
+    reader = csv.DictReader(io.StringIO((data.csv or "").lstrip("﻿")))
+    if not reader.fieldnames or "full_name" not in [h.strip().lower() for h in reader.fieldnames]:
+        raise HTTPException(400, "The first row must be the headings: full_name,role,parent_email,notify_email")
+    rows = [{(k or "").strip().lower(): (v or "").strip() for k, v in r.items()} for r in reader]
+    rows = [r for r in rows if any(r.values())]
+    if not rows:
+        raise HTTPException(400, "No people found under the headings.")
+    if len(rows) > MAX_BULK:
+        raise HTTPException(400, f"Please upload at most {MAX_BULK} people at a time.")
+    seats = [await svc.seats_left(org, db)]
+    created, errors = [], []
+    for i, r in enumerate(rows, start=2):   # row 1 is the headings
+        try:
+            async with db.begin_nested():
+                u, pw = await _create_user(org, NewUserIn(
+                    full_name=r.get("full_name", ""), role=r.get("role") or "student",
+                    parent_email=r.get("parent_email"), notify_email=r.get("notify_email")), db, seats)
+            created.append({**_user_row(u), "password": pw})
+        except (ValueError, HTTPException) as e:
+            errors.append({"row": i, "full_name": r.get("full_name", ""), "error": getattr(e, "detail", None) or str(e)})
+    await db.commit()
+    return {"created": created, "errors": errors}
+
+
+@router.post("/org/users/{user_id}/reset-password")
+async def org_reset_password(user_id: int, admin: User = Depends(require_org_admin), db: AsyncSession = Depends(get_db), org_id: int | None = None):
+    org = await _my_org(admin, db, org_id)
+    u = await _org_user(org, user_id, db)
+    password = _new_password()
+    u.password_hash = hash_password(password)
+    u.token_version = (u.token_version or 0) + 1   # signs them out everywhere
+    await db.commit()
+    return {"user": _user_row(u), "password": password}
+
+
+@router.put("/org/users/{user_id}/active")
+async def org_set_active(user_id: int, data: ActiveIn, admin: User = Depends(require_org_admin), db: AsyncSession = Depends(get_db), org_id: int | None = None):
+    org = await _my_org(admin, db, org_id)
+    u = await _org_user(org, user_id, db)
+    if u.id == admin.id and not data.active:
+        raise HTTPException(400, "You can't suspend your own account.")
+    if data.active and not u.is_active and (u.role or "student") == "student":
+        left = await svc.seats_left(org, db)
+        if left is not None and left <= 0:
+            raise HTTPException(400, f"Your plan allows {org.max_students} students. Contact Notenix to add more seats.")
+    u.is_active = data.active
+    if not data.active:
+        u.token_version = (u.token_version or 0) + 1
+    await db.commit()
+    return _user_row(u)
+
+
+@router.put("/org/users/{user_id}/role")
+async def org_set_role(user_id: int, data: RoleIn, admin: User = Depends(require_org_admin), db: AsyncSession = Depends(get_db), org_id: int | None = None):
+    org = await _my_org(admin, db, org_id)
+    u = await _org_user(org, user_id, db)
+    if data.role not in ROLES:
+        raise HTTPException(400, "Role must be student, teacher or admin.")
+    if u.id == admin.id and data.role != "admin":
+        raise HTTPException(400, "You can't remove your own admin role. Ask another admin.")
+    if data.role == "student" and (u.role or "student") != "student" and u.is_active:
+        left = await svc.seats_left(org, db)
+        if left is not None and left <= 0:
+            raise HTTPException(400, f"Your plan allows {org.max_students} students.")
+    u.role = data.role
+    await db.commit()
+    return _user_row(u)
+
+
+@router.get("/org/tests")
+async def org_tests(admin: User = Depends(require_org_admin), db: AsyncSession = Depends(get_db), org_id: int | None = None):
+    """Every test and homework set the institute's teachers have made (their private content)."""
+    org = await _my_org(admin, db, org_id)
+    rows = (await db.execute(
+        select(Test, User.full_name).join(User, User.id == Test.owner_id)
+        .where(User.org_id == org.id, Test.is_archived == False)  # noqa: E712
+        .order_by(Test.created_at.desc()))).all()
+    ids = [t.id for t, _ in rows]
+    assigned, done = {}, {}
+    if ids:
+        assigned = dict((await db.execute(select(TestAssignment.test_id, func.count())
+                                           .where(TestAssignment.test_id.in_(ids)).group_by(TestAssignment.test_id))).all())
+        done = dict((await db.execute(select(TestAttempt.test_id, func.count())
+                                       .where(TestAttempt.test_id.in_(ids)).group_by(TestAttempt.test_id))).all())
+    return [{"id": t.id, "title": t.title, "subject": t.subject, "level": t.level, "kind": t.kind, "mode": t.mode,
+             "owner": owner, "num_questions": t.num_questions, "assigned": assigned.get(t.id, 0),
+             "completed": done.get(t.id, 0), "created_at": _iso(t.created_at)}
+            for t, owner in rows]
+
+
+# ── Platform: the Notenix team creates and manages institutes ────────────────
+
+def _check_courses(keys: list[str]) -> list[str]:
+    bad = [k for k in keys if not course_svc.is_course(k)]
+    if bad:
+        raise HTTPException(400, f"Unknown course: {', '.join(bad)}")
+    return list(dict.fromkeys(keys))
+
+
+def _fee(v: float | None) -> float | None:
+    if v is None:
+        return None
+    if not (0 <= float(v) < 1_000_000):
+        raise HTTPException(400, "Monthly fee must be 0 or more.")
+    return round(float(v), 2)
+
+
+def _currency(c: str | None) -> str | None:
+    c = (c or "").strip().upper()
+    if c and (len(c) != 3 or not c.isalpha()):
+        raise HTTPException(400, "Currency must be a 3-letter code like USD.")
+    return c or None
+
+
+_EMPTY = {"students": 0, "teachers": 0, "admins": 0, "active_students_7d": 0, "tests": 0,
+          "tests_completed_30d": 0, "awaiting_marking": 0, "last_active": None}
+
+
+async def _usage(db: AsyncSession) -> dict[int, dict]:
+    """Per-institute usage for the super-admin dashboard, in a few grouped queries."""
+    week = datetime.utcnow() - timedelta(days=7)
+    month = datetime.utcnow() - timedelta(days=30)
+    out: dict[int, dict] = {}
+
+    def row(oid):
+        return out.setdefault(oid, dict(_EMPTY))
+
+    for oid, role, n in (await db.execute(select(User.org_id, User.role, func.count()).where(User.is_active == True)  # noqa: E712
+                                          .group_by(User.org_id, User.role))).all():
+        key = {"student": "students", "teacher": "teachers", "admin": "admins"}.get(role or "student")
+        if key:
+            row(oid)[key] = n
+    for oid, n in (await db.execute(select(User.org_id, func.count())
+                                    .where(User.role == "student", User.last_active >= week)
+                                    .group_by(User.org_id))).all():
+        row(oid)["active_students_7d"] = n
+    for oid, last in (await db.execute(select(User.org_id, func.max(User.last_active)).group_by(User.org_id))).all():
+        row(oid)["last_active"] = _iso(last)
+    for oid, n in (await db.execute(select(User.org_id, func.count()).select_from(Test)
+                                    .join(User, User.id == Test.owner_id).group_by(User.org_id))).all():
+        row(oid)["tests"] = n
+    attempts = (select(User.org_id, func.count()).select_from(TestAttempt)
+                .join(Test, Test.id == TestAttempt.test_id).join(User, User.id == Test.owner_id))
+    for oid, n in (await db.execute(attempts.where(TestAttempt.completed_at >= month).group_by(User.org_id))).all():
+        row(oid)["tests_completed_30d"] = n
+    for oid, n in (await db.execute(attempts.where(TestAttempt.status == "awaiting_marking").group_by(User.org_id))).all():
+        row(oid)["awaiting_marking"] = n
+    return out
+
+
+@router.get("/platform/summary")
+async def platform_summary(admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
+    """The super-admin view over every institute: how many there are, who is using Notenix,
+    and what they pay Notenix each month (per currency)."""
+    orgs = (await db.execute(select(Organisation).where(Organisation.id != HOME_ORG_ID))).scalars().all()
+    usage = await _usage(db)
+    mrr: dict[str, float] = {}
+    for o in orgs:
+        if o.is_active and o.monthly_fee:
+            cur = o.fee_currency or "USD"
+            mrr[cur] = round(mrr.get(cur, 0) + o.monthly_fee, 2)
+
+    def total(k):
+        return sum(usage.get(o.id, _EMPTY)[k] for o in orgs)
+    return {
+        "institutes": len(orgs), "active_institutes": sum(1 for o in orgs if o.is_active),
+        "paying_institutes": sum(1 for o in orgs if o.is_active and (o.monthly_fee or 0) > 0),
+        "monthly_revenue": mrr,
+        "students": total("students"), "teachers": total("teachers"),
+        "active_students_7d": total("active_students_7d"), "tests": total("tests"),
+        "tests_completed_30d": total("tests_completed_30d"), "awaiting_marking": total("awaiting_marking"),
+        "beyond_tutors": usage.get(HOME_ORG_ID, dict(_EMPTY)),   # Notenix's own business, for comparison
+    }
+
+
+@router.get("/platform/orgs")
+async def platform_orgs(admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
+    orgs = (await db.execute(select(Organisation).where(Organisation.id != HOME_ORG_ID)
+                             .order_by(Organisation.created_at.desc()))).scalars().all()
+    usage = await _usage(db)
+    return [{**_settings_row(o), "created_at": _iso(o.created_at),
+             **usage.get(o.id, _EMPTY)} for o in orgs]
+
+
+@router.post("/platform/orgs")
+async def platform_create_org(data: NewOrgIn, admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
+    """Create an institute and its first admin account. The admin's password is shown once, here."""
+    try:
+        slug = svc.check_slug(data.slug)
+    except ValueError as e:
+        _bad(e)
+    name = data.name.strip()[:120]
+    if len(name) < 2:
+        raise HTTPException(400, "Please enter the institute's name.")
+    if data.plan not in svc.PLANS:
+        raise HTTPException(400, f"Plan must be one of: {', '.join(svc.PLANS)}")
+    if data.max_students is not None and data.max_students < 1:
+        raise HTTPException(400, "Seat limit must be at least 1 (or leave it empty for no limit).")
+    domain = svc.login_domain_for(slug)
+    if (await db.execute(select(Organisation.id).where(
+            (Organisation.slug == slug) | (Organisation.login_domain == domain)))).first():
+        raise HTTPException(400, f"An institute called '{slug}' already exists.")
+    org = Organisation(slug=slug, name=name, login_domain=domain, country=(data.country or "").strip()[:60] or None,
+                       plan=data.plan, max_students=data.max_students,
+                       library_courses=_check_courses(data.library_courses),
+                       support_email=_clean_email(data.support_email, "Support email"), is_active=True,
+                       monthly_fee=_fee(data.monthly_fee), fee_currency=_currency(data.fee_currency))
+    db.add(org)
+    await db.flush()
+    try:
+        owner, password = await _create_user(org, NewUserIn(full_name=data.admin_name, role="admin"), db, [None])
+    except ValueError as e:
+        await db.rollback()
+        _bad(e)
+    await db.commit()
+    return {"org": _settings_row(org), "admin": _user_row(owner), "password": password}
+
+
+@router.put("/platform/orgs/{org_id}")
+async def platform_update_org(org_id: int, data: OrgUpdateIn, admin: User = Depends(require_admin),
+                              db: AsyncSession = Depends(get_db)):
+    org = await db.get(Organisation, org_id)
+    if not org or org.id == HOME_ORG_ID:
+        raise HTTPException(404, "Institute not found")
+    if data.name is not None and len(data.name.strip()) >= 2:
+        org.name = data.name.strip()[:120]
+    if data.country is not None:
+        org.country = data.country.strip()[:60] or None
+    if data.plan is not None:
+        if data.plan not in svc.PLANS:
+            raise HTTPException(400, f"Plan must be one of: {', '.join(svc.PLANS)}")
+        org.plan = data.plan
+    if data.clear_max_students:
+        org.max_students = None
+    elif data.max_students is not None:
+        if data.max_students < 1:
+            raise HTTPException(400, "Seat limit must be at least 1.")
+        org.max_students = data.max_students
+    if data.library_courses is not None:
+        org.library_courses = _check_courses(data.library_courses)
+    if data.is_active is not None:
+        org.is_active = data.is_active
+    if data.monthly_fee is not None:
+        org.monthly_fee = _fee(data.monthly_fee)
+    if data.fee_currency is not None:
+        org.fee_currency = _currency(data.fee_currency)
+    await db.commit()
+    return _settings_row(org)

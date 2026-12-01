@@ -4,11 +4,44 @@ layout(...) wraps a body in the branded card (logo, heading, buttons, footer wit
 Pieces: para, code_box, login_box, info_table, bars, topic_list, callout.
 Inline styles and tables only: that is what Gmail, Outlook and Apple Mail render reliably.
 """
+from contextvars import ContextVar
 from html import escape
 from urllib.parse import quote
 from config import settings
 
 BRAND, INK, MUTED, FAINT, LINE, SOFT = "#5444DC", "#151829", "#475569", "#94a3b8", "#e2e8f0", "#f8fafc"
+
+# ── Institute branding ─────────────────────────────────────────────────────────
+# Set once per request (security.get_current_user) from the signed-in user's institute, so every
+# email sent while handling it - and any background send started from it - carries that
+# institute's name, colour, logo and support address. None = Notenix's own branding.
+_brand: ContextVar[dict | None] = ContextVar("notenix_brand", default=None)
+
+
+def use_brand(org) -> None:
+    if org is None:
+        _brand.set(None)
+        return
+    _brand.set({
+        "name": org.name,
+        "support": (org.support_email or "").strip() or settings.support_email,
+        "color": org.brand_color or BRAND,
+        "logo": site(f"/api/org/{org.slug}/logo") if org.logo else None,
+    })
+
+
+def brand() -> dict | None:
+    return _brand.get()
+
+
+def support_address() -> str:
+    b = _brand.get()
+    return b["support"] if b else settings.support_email
+
+
+def sender_name() -> str:
+    b = _brand.get()
+    return f"{b['name']} via Notenix" if b else (settings.smtp_from_name or "Notenix")
 GOOD, OK, WEAK = "#059669", "#d97706", "#dc2626"
 FONT = "Inter,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 
@@ -128,9 +161,22 @@ def layout(*, preheader: str, heading: str, body: str, buttons: list[tuple[str, 
            audience: str = "student", tagline: str = "") -> str:
     """buttons: [(url, label), ...]; the first is the main (filled) button."""
     btns = "".join(button(u, l, i == 0) for i, (u, l) in enumerate(buttons or []))
-    logo = site("/brand/notenix-email-logo.png")
+    b = brand()
+    support = support_address()
+    accent = b["color"] if b else BRAND
     tag = (f'<td style="padding-left:10px;font-size:13px;color:{FAINT};vertical-align:middle">{escape(tagline)}</td>'
            if tagline else "")
+    if b and b["logo"]:
+        logo_cell = (f'<img src="{b["logo"]}" height="40" alt="{escape(b["name"])}" style="display:block;border:0;'
+                     f'outline:none;height:40px;max-width:220px;font:700 20px {FONT};color:{INK}">')
+    elif b:
+        logo_cell = f'<span style="font:700 20px {FONT};color:{accent}">{escape(b["name"])}</span>'
+    else:
+        logo = site("/brand/notenix-email-logo.png")
+        logo_cell = (f'<img src="{logo}" width="135" height="40" alt="Notenix" style="display:block;border:0;outline:none;'
+                     f'height:40px;width:135px;font:700 20px {FONT};color:{INK}">')
+    who = (f'{escape(b["name"])} · powered by <a href="{site("/")}" style="color:{FAINT}">Notenix</a>' if b else
+           f'Notenix, a unit of Beyond Groups · <a href="{site("/")}" style="color:{FAINT}">notenix.com</a>')
     return f"""<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>{escape(heading)}</title></head>
 <body style="margin:0;padding:0;background:#f1f5f9">
@@ -139,7 +185,7 @@ def layout(*, preheader: str, heading: str, body: str, buttons: list[tuple[str, 
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid {LINE};border-radius:16px">
 <tr><td style="padding:26px 28px 0">
   <table role="presentation" cellpadding="0" cellspacing="0"><tr>
-    <td style="vertical-align:middle"><img src="{logo}" width="135" height="40" alt="Notenix" style="display:block;border:0;outline:none;height:40px;width:135px;font:700 20px {FONT};color:{INK}"></td>{tag}
+    <td style="vertical-align:middle">{logo_cell}</td>{tag}
   </tr></table>
 </td></tr>
 <tr><td style="padding:22px 28px 8px;font-family:{FONT};color:{MUTED};font-size:15px;line-height:1.65">
@@ -150,11 +196,10 @@ def layout(*, preheader: str, heading: str, body: str, buttons: list[tuple[str, 
 <tr><td style="padding:10px 28px 26px;font-family:{FONT}">
   <div style="border-top:1px solid {LINE};padding-top:16px;font-size:13px;line-height:1.6;color:{MUTED}">
     Questions? Just reply to this email, or write to
-    <a href="mailto:{settings.support_email}" style="color:{BRAND};font-weight:600;text-decoration:none">{settings.support_email}</a>.
+    <a href="mailto:{escape(support)}" style="color:{accent};font-weight:600;text-decoration:none">{escape(support)}</a>.
   </div>
   <div style="font-size:12px;line-height:1.6;color:{FAINT};margin-top:8px">
-    {escape(WHY.get(audience, WHY["student"]))}<br>Notenix, a unit of Beyond Groups ·
-    <a href="{site('/')}" style="color:{FAINT}">notenix.com</a>
+    {escape(WHY.get(audience, WHY["student"]))}<br>{who}
   </div>
 </td></tr>
 </table>
@@ -162,4 +207,6 @@ def layout(*, preheader: str, heading: str, body: str, buttons: list[tuple[str, 
 
 
 def text_footer() -> str:
-    return f"\n\nQuestions? Reply to this email or write to {settings.support_email}.\nNotenix · notenix.com"
+    b = brand()
+    who = f"{b['name']} · powered by Notenix" if b else "Notenix · notenix.com"
+    return f"\n\nQuestions? Reply to this email or write to {support_address()}.\n{who}"

@@ -12,7 +12,7 @@ from pathlib import Path
 from datetime import datetime
 from sqlalchemy import select, insert
 from database import SessionLocal
-from models import User, Test, ClassNote, NoteShare
+from models import User, Test, ClassNote, NoteShare, HOME_ORG_ID
 
 ROOT = Path(__file__).resolve().parent.parent / "ks3_content"
 
@@ -40,7 +40,7 @@ def _check(t: dict) -> list[str]:
 async def sync_content() -> dict:
     stats = {"tests_new": 0, "tests_updated": 0, "notes_new": 0, "notes_updated": 0, "shares": 0}
     async with SessionLocal() as db:
-        owner = await db.scalar(select(User).where(User.role == "admin").order_by(User.id).limit(1))
+        owner = await db.scalar(select(User).where(User.role == "admin", User.org_id == HOME_ORG_ID).order_by(User.id).limit(1))
         if not owner:
             return stats
         for t in _load("tests"):

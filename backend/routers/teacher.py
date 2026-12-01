@@ -11,7 +11,7 @@ import asyncio
 
 from database import get_db
 from models import User, Question, Test, TestAssignment, TestAttempt
-from security import require_teacher, is_admin
+from security import require_teacher, is_admin, may_manage, org_id_of
 from services import ai
 from services.email import send_assignment_email
 from services.pdf_extract import extract_text, render_pages_to_png, crop_figures, read_uploads
@@ -500,7 +500,9 @@ async def assign_test(test_id: int, data: AssignIn, teacher: User = Depends(requ
     if not emails:
         raise HTTPException(400, "No student emails provided")
 
-    students = (await db.execute(select(User).where(User.email.in_(emails)))).scalars().all()
+    # Only students of the teacher's own institute can be found (and so assigned).
+    students = (await db.execute(select(User).where(
+        User.email.in_(emails), User.org_id == org_id_of(teacher)))).scalars().all()
     found_by_email = {s.email: s for s in students}
 
     lock_price = data.unlock_price if data.unlock_price and data.unlock_price > 0 else None
@@ -609,7 +611,7 @@ async def ai_check(attempt_id: int, teacher: User = Depends(require_teacher), db
     if not row:
         raise HTTPException(404, "Attempt not found")
     attempt, test = row
-    if not (is_admin(teacher) or test.owner_id == teacher.id):
+    if not await may_manage(teacher, test.owner_id, db):
         raise HTTPException(403, "You don't have access to this attempt.")
     if getattr(test, "mode", "mcq") != "written":
         raise HTTPException(400, "AI check only applies to written answers.")
@@ -633,7 +635,7 @@ async def _owned_assignment(assignment_id: int, teacher: User, db: AsyncSession)
     )).first()
     if not row:
         raise HTTPException(404, "Assignment not found")
-    if not (is_admin(teacher) or row[1].owner_id == teacher.id):
+    if not await may_manage(teacher, row[1].owner_id, db):
         raise HTTPException(403, "You don't have access to this assignment.")
     return row  # (assignment, test)
 
@@ -669,7 +671,7 @@ async def set_excluded(attempt_id: int, data: ExcludeIn, teacher: User = Depends
     if not row:
         raise HTTPException(404, "Attempt not found")
     attempt, test = row
-    if not (is_admin(teacher) or test.owner_id == teacher.id):
+    if not await may_manage(teacher, test.owner_id, db):
         raise HTTPException(403, "You don't have access to this attempt.")
     attempt.excluded_from_analysis = data.excluded
     await db.commit()

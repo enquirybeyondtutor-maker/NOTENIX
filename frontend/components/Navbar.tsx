@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
-import { ChevronDown, Menu, X, LayoutDashboard, ClipboardList, LineChart, Users, FilePlus2, LogOut, Trophy, Shield, PenLine, CheckSquare, BookOpen, NotebookText, UserCog, FileBarChart, Inbox, LifeBuoy, GraduationCap, type LucideIcon } from "lucide-react";
+import { ChevronDown, Menu, X, LayoutDashboard, ClipboardList, LineChart, Users, FilePlus2, LogOut, Trophy, Shield, PenLine, CheckSquare, BookOpen, NotebookText, UserCog, FileBarChart, Inbox, LifeBuoy, GraduationCap, Building2, type LucideIcon } from "lucide-react";
 import { getUser, logout, authAPI } from "@/lib/api";
 import { Logo } from "./ui/Logo";
 import { Button } from "./ui/Button";
@@ -120,18 +120,28 @@ export default function Navbar() {
   if (isAuthed && !isTeacher && (user?.ks3_year || user?.help_plan)) {
     links = [...links.slice(0, 3), { href: "/help", label: user?.ks3_year ? "Homework help" : "Ask a tutor", icon: LifeBuoy }, ...links.slice(3)];
   }
-  if (isAuthed && isTeacher) {
+  // An institute's people (user.org set) use Notenix under that institute's name: Beyond Tutors'
+  // own services (test requests, tutor help desk) aren't part of it.
+  const org = isAuthed ? user?.org : null;
+  if (org) {
+    links = links.filter((l) => l.href !== "/requests");
+  }
+  if (isAuthed && isTeacher && !org) {
     links = [...links, { href: "/teacher/help", label: "Help", icon: LifeBuoy }];
   }
+  if (isAuthed && org && user?.is_org_admin) {
+    links = [...links, { href: "/institute", label: "Institute", icon: Building2 }];
+  }
   if (isAuthed && user?.is_admin) {
-    links = [...links, { href: "/admin/requests", label: "Requests", icon: Inbox }, { href: "/admin", label: "Admin", icon: Shield }];
+    links = [...links, { href: "/admin/requests", label: "Requests", icon: Inbox },
+      { href: "/admin/institutes", label: "Institutes", icon: Building2 }, { href: "/admin", label: "Admin", icon: Shield }];
   }
 
   return (
     <header className="print:hidden fixed inset-x-0 top-0 z-50 border-b border-line bg-white/80 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
         <div className="flex items-center gap-8">
-          <Logo />
+          {org ? <OrgLogo org={org} /> : <Logo />}
           <nav className="hidden items-center gap-1 lg:flex">
             {links.map(({ href, label, children }) => {
               if (children) return <NavMenu key={label} label={label} items={children} pathname={pathname} />;
@@ -297,5 +307,21 @@ function Count({ n }: { n: number }) {
     <span className="ml-1.5 inline-grid h-5 min-w-5 place-items-center rounded-full bg-brand-600 px-1.5 text-[11px] font-semibold leading-none text-white">
       {n > 9 ? "9+" : n}
     </span>
+  );
+}
+
+/** An institute's own logo (or its name) in place of Notenix's, with a quiet "on Notenix". */
+function OrgLogo({ org }: { org: { name: string; logo_url: string | null; brand_color: string | null } }) {
+  return (
+    <Link href="/dashboard" className="flex items-center gap-2" aria-label={org.name}>
+      {org.logo_url ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={org.logo_url} alt={org.name} className="h-8 w-auto max-w-[160px] object-contain" />
+      ) : (
+        <span className="max-w-[170px] truncate whitespace-nowrap text-lg font-bold tracking-tight" title={org.name}
+          style={{ color: org.brand_color || undefined }}>{org.name}</span>
+      )}
+      <span className="hidden whitespace-nowrap text-[11px] font-medium text-ink-subtle xl:inline">on Notenix</span>
+    </Link>
   );
 }

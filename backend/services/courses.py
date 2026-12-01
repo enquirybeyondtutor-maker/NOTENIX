@@ -229,8 +229,16 @@ async def enrolments(user_id: int, db: AsyncSession) -> list:
 async def live_courses(user, db: AsyncSession) -> set[str] | None:
     """The student's live course keys, or None when they are unrestricted (staff, KS3
     families, or students who have never been given a course)."""
-    from security import is_admin
-    if is_admin(user) or (getattr(user, "role", None) or "student") != "student" or getattr(user, "ks3_year", None):
+    from security import is_admin, in_home_org, org_id_of
+    if is_admin(user):
+        return None
+    if not in_home_org(user):
+        # An institute's students (and staff) open by themselves only the shared Notenix library
+        # courses that institute has; everything else they get is work their tutors assign.
+        from models import Organisation
+        org = await db.get(Organisation, org_id_of(user))
+        return set((org.library_courses if org else None) or [])
+    if (getattr(user, "role", None) or "student") != "student" or getattr(user, "ks3_year", None):
         return None
     rows = await enrolments(user.id, db)
     if not rows:

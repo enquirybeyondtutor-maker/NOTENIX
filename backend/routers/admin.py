@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select, func
 from config import settings
 from database import get_db
-from models import User, Test, TestAttempt, QuizSession, TestAssignment, Enrolment
+from models import User, Test, TestAttempt, QuizSession, TestAssignment, Enrolment, HOME_ORG_ID
 from security import require_admin, is_admin, hash_password
 from services import pricing
 from services import courses as course_svc
@@ -77,10 +77,11 @@ def _user_row(u: User, enrols: list | None = None) -> dict:
 
 @router.get("/overview")
 async def overview(admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
-    total = (await db.execute(select(func.count()).select_from(User))).scalar() or 0
-    teachers = (await db.execute(select(func.count()).select_from(User).where(User.role == "teacher"))).scalar() or 0
-    students = (await db.execute(select(func.count()).select_from(User).where(User.role == "student"))).scalar() or 0
-    suspended = (await db.execute(select(func.count()).select_from(User).where(User.is_active == False))).scalar() or 0  # noqa: E712
+    home = User.org_id == HOME_ORG_ID   # Beyond Tutors' own accounts; institutes are on /platform
+    total = (await db.execute(select(func.count()).select_from(User).where(home))).scalar() or 0
+    teachers = (await db.execute(select(func.count()).select_from(User).where(home, User.role == "teacher"))).scalar() or 0
+    students = (await db.execute(select(func.count()).select_from(User).where(home, User.role == "student"))).scalar() or 0
+    suspended = (await db.execute(select(func.count()).select_from(User).where(home, User.is_active == False))).scalar() or 0  # noqa: E712
     tests = (await db.execute(select(func.count()).select_from(Test))).scalar() or 0
     attempts = (await db.execute(select(func.count()).select_from(TestAttempt))).scalar() or 0
     quizzes = (await db.execute(select(func.count()).select_from(QuizSession))).scalar() or 0
@@ -92,7 +93,9 @@ async def overview(admin: User = Depends(require_admin), db: AsyncSession = Depe
 
 @router.get("/users")
 async def list_users(admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
-    rows = (await db.execute(select(User).order_by(User.created_at.desc()))).scalars().all()
+    # Beyond Tutors' own accounts only: each institute manages its people on its own console.
+    rows = (await db.execute(select(User).where(User.org_id == HOME_ORG_ID)
+                             .order_by(User.created_at.desc()))).scalars().all()
     by_user: dict[int, list] = {}
     for e in (await db.execute(select(Enrolment).order_by(Enrolment.created_at))).scalars().all():
         by_user.setdefault(e.user_id, []).append(e)
@@ -283,6 +286,8 @@ async def create_user(data: CreateUserIn, admin: User = Depends(require_admin), 
     email = (data.email or "").strip().lower() or await _free_id(name, db)
     if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise HTTPException(400, "User ID must look like name@beyondtutors.com")
+    if email.endswith(".notenix.com"):
+        raise HTTPException(400, "IDs ending .notenix.com belong to institutes. Create them on the institute's console.")
     if (await db.execute(select(User.id).where(User.email == email))).first():
         raise HTTPException(400, f"{email} is already taken.")
     password = _new_password()

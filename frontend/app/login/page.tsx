@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Mail, Lock, ArrowRight, AlertCircle } from "lucide-react";
-import { authAPI, saveAuth } from "@/lib/api";
+import { api, authAPI, saveAuth } from "@/lib/api";
 import { Logo } from "@/components/ui/Logo";
 import { Button } from "@/components/ui/Button";
 import { Input, Field } from "@/components/ui/Input";
@@ -16,6 +16,10 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [returnTo, setReturnTo] = useState<string | null>(null);
+  // An institute's sign-in page wears its branding: /login?org=alpha, or as soon as the user ID
+  // typed ends in @alpha.notenix.com.
+  const [orgSlug, setOrgSlug] = useState("");
+  const [org, setOrg] = useState<{ name: string; logo_url: string | null; brand_color: string | null } | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -23,7 +27,18 @@ export default function LoginPage() {
     // Links in Notenix emails fill in the user ID: /login?id=name@notenix.com
     const id = (params.get("id") || "").trim().toLowerCase();
     if (/^[^@\s]{1,64}@[^@\s]{1,100}$/.test(id)) setEmail(id);
+    const o = (params.get("org") || "").trim().toLowerCase();
+    if (/^[a-z0-9-]{3,32}$/.test(o)) setOrgSlug(o);
   }, []);
+  useEffect(() => {
+    const m = email.toLowerCase().match(/@([a-z0-9-]{3,32})\.notenix\.com$/);
+    if (m) setOrgSlug(m[1]);
+  }, [email]);
+  useEffect(() => {
+    if (!orgSlug) return;
+    api.get(`/org/${orgSlug}/public`).then((r) => setOrg(r.data)).catch(() => setOrg(null));
+  }, [orgSlug]);
+  const who = org?.name || "Beyond Tutors";
   // Carries the pending destination (e.g. /pay) through register, verify and reset.
   const withReturn = (path: string, extra: Record<string, string> = {}) => {
     const qs = new URLSearchParams(extra);
@@ -62,20 +77,25 @@ export default function LoginPage() {
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       {/* Brand panel */}
-      <aside className="relative hidden overflow-hidden bg-brand-600 lg:block">
+      <aside className="relative hidden overflow-hidden bg-brand-600 lg:block" style={org?.brand_color ? { background: org.brand_color } : undefined}>
         <div className="dotted-grid absolute inset-0 opacity-20" />
         <div className="relative flex h-full flex-col justify-between p-12">
-          <Logo href="/" light />
+          {org ? (
+            org.logo_url
+              // eslint-disable-next-line @next/next/no-img-element
+              ? <img src={org.logo_url} alt={org.name} className="h-12 w-auto max-w-[220px] rounded-lg bg-white object-contain p-2" />
+              : <span className="text-2xl font-bold text-white">{org.name}</span>
+          ) : <Logo href="/" light />}
           <div>
             <h2 className="text-3xl font-bold leading-tight text-white">
               Practise, get marked, <br /> know what to do next.
             </h2>
             <p className="mt-4 max-w-sm text-brand-100">
-              Homework, tests and class notes from your Beyond Tutors tutor, all in one place.
+              Homework, tests and class notes from your {who} tutor, all in one place.
               Tutors sign in here too.
             </p>
           </div>
-          <p className="text-sm text-brand-200">© {new Date().getFullYear()} Notenix · A unit of Beyond Groups</p>
+          <p className="text-sm text-brand-200">{org ? "Powered by Notenix" : <>© {new Date().getFullYear()} Notenix · A unit of Beyond Groups</>}</p>
         </div>
       </aside>
 
@@ -83,10 +103,10 @@ export default function LoginPage() {
       <main className="flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-sm">
           <div className="mb-8 lg:hidden">
-            <Logo href="/" />
+            {org ? <span className="text-xl font-bold" style={{ color: org.brand_color || undefined }}>{org.name}</span> : <Logo href="/" />}
           </div>
           <h1 className="text-2xl font-bold text-ink">Welcome back</h1>
-          <p className="mt-1.5 text-sm text-ink-muted">Sign in with your Notenix user ID (e.g. name@notenix.com or name@beyondtutors.com) and password.</p>
+          <p className="mt-1.5 text-sm text-ink-muted">Sign in with the Notenix user ID and password {org ? `${org.name} gave you` : "you were given (e.g. name@notenix.com or name@beyondtutors.com)"}.</p>
           <ReturnNote returnTo={returnTo} />
 
           {error && (
@@ -107,20 +127,20 @@ export default function LoginPage() {
                 <Lock size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-subtle" />
                 <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} required placeholder="••••••••" className="pl-9" />
               </div>
-              <p className="mt-1.5 text-xs text-ink-subtle">Forgot your password? Ask Beyond Tutors to reset it.</p>
+              <p className="mt-1.5 text-xs text-ink-subtle">Forgot your password? Ask {who} to reset it.</p>
             </Field>
             <Button type="submit" loading={loading} size="lg" className="w-full">
               {loading ? "Signing in…" : <>Sign in <ArrowRight size={16} /></>}
             </Button>
           </form>
 
-          <p className="mt-6 text-center text-sm text-ink-muted">
+          {!org && <p className="mt-6 text-center text-sm text-ink-muted">
             New to Beyond Tutors?{" "}
             <a href="https://www.thebeyondtutors.com/book" className="font-semibold text-brand-600 hover:text-brand-700">
               Book a free trial class
             </a>{" "}
             and we&apos;ll send you a login.
-          </p>
+          </p>}
         </div>
       </main>
     </div>

@@ -13,7 +13,7 @@ from database import get_db, SessionLocal
 from models import User, ClassNote, NoteShare, HomeworkSubmission, NotePage
 from services import note_pages
 from services.email import in_background, send_new_material, marker_inbox
-from security import require_teacher, get_current_user, is_admin
+from security import require_teacher, get_current_user, is_admin, may_manage, owner_clause, org_id_of
 
 router = APIRouter(tags=["notes"])
 
@@ -120,7 +120,12 @@ async def _share(note: ClassNote, emails: list[str], db: AsyncSession, teacher: 
     emails = sorted({e.strip().lower() for e in emails if e.strip()})
     if not emails:
         return []
-    found = (await db.execute(select(User).where(User.email.in_(emails)))).scalars().all()
+    # Only students of the note owner's institute can be found (and so shared with).
+    org = org_id_of(teacher) if teacher else None
+    q = select(User).where(User.email.in_(emails))
+    if org is not None:
+        q = q.where(User.org_id == org)
+    found = (await db.execute(q)).scalars().all()
     have = {sid for (sid,) in (await db.execute(
         select(NoteShare.student_id).where(NoteShare.note_id == note.id))).all()}
     for u in found:
@@ -133,7 +138,7 @@ async def _share(note: ClassNote, emails: list[str], db: AsyncSession, teacher: 
 
 async def _owned(note_id: int, teacher: User, db: AsyncSession) -> ClassNote:
     n = (await db.execute(select(ClassNote).where(ClassNote.id == note_id))).scalar_one_or_none()
-    if not n or (n.owner_id != teacher.id and not is_admin(teacher)):
+    if not n or not await may_manage(teacher, n.owner_id, db):
         raise HTTPException(404, "Note not found")
     return n
 
@@ -171,8 +176,9 @@ async def create_note(data: NoteIn, teacher: User = Depends(require_teacher), db
 @router.get("/teacher/notes")
 async def my_notes(teacher: User = Depends(require_teacher), db: AsyncSession = Depends(get_db)):
     q = select(ClassNote).order_by(ClassNote.created_at.desc())
-    if not is_admin(teacher):
-        q = q.where(ClassNote.owner_id == teacher.id)
+    scope = owner_clause(ClassNote.owner_id, teacher)
+    if scope is not None:
+        q = q.where(scope)
     notes = (await db.execute(q)).scalars().all()
     shares: dict[int, list[dict]] = {}
     if notes:
@@ -269,7 +275,7 @@ async def mark_seen(note_id: int, user: User = Depends(get_current_user), db: As
 async def _visible(note_id: int, user: User, db: AsyncSession) -> tuple[ClassNote, bool]:
     """(note, is_staff). Students only see notes shared with them."""
     n = (await db.execute(select(ClassNote).where(ClassNote.id == note_id))).scalar_one_or_none()
-    staff = bool(n) and (n.owner_id == user.id or is_admin(user))
+    staff = bool(n) and await may_manage(user, n.owner_id, db)
     shared = n and (await db.execute(select(NoteShare.id).where(
         NoteShare.note_id == note_id, NoteShare.student_id == user.id))).first()
     if not n or not (shared or staff):
@@ -434,8 +440,9 @@ async def list_submissions(teacher: User = Depends(require_teacher), db: AsyncSe
          .join(ClassNote, ClassNote.id == HomeworkSubmission.note_id)
          .join(User, User.id == HomeworkSubmission.student_id)
          .order_by(HomeworkSubmission.submitted_at.desc()))
-    if not is_admin(teacher):
-        q = q.where(ClassNote.owner_id == teacher.id)
+    scope = owner_clause(ClassNote.owner_id, teacher)
+    if scope is not None:
+        q = q.where(scope)
     rows = [{**_sub_row(s), "title": n.title, "due_at": n.due_at.isoformat() if n.due_at else None,
              "student": {"id": u.id, "full_name": u.full_name, "email": u.email}}
             for s, n, u in (await db.execute(q)).all()]

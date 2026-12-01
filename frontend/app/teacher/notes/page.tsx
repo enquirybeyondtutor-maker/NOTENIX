@@ -131,7 +131,7 @@ export default function TeacherNotesPage() {
           </Field>
         )}
         <Field label="Share with (student IDs, separated by commas)">
-          <Input value={form.emails} onChange={(e) => setForm({ ...form, emails: e.target.value })} list="note-students" placeholder="musa@beyondtutors.com" />
+          <Input value={form.emails} onChange={(e) => setForm({ ...form, emails: e.target.value })} list="note-students" placeholder="Student user IDs, comma separated" />
         </Field>
         <datalist id="note-students">
           {students.map((s) => <option key={s.email} value={s.email}>{s.full_name}</option>)}

@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from config import settings
 from database import get_db
-from models import User
+from models import User, Organisation, HOME_ORG_ID
 
 # 10 bcrypt rounds (passlib default is 12): ~4x faster sign-in on Render's free CPU.
 # Still well above OWASP's minimum of 10. Older 12-round hashes keep working and are
@@ -49,7 +49,7 @@ def is_free_account(user: User) -> bool:
     return getattr(user, "access_kind", None) == "free" and _role(user) == "student" and not is_admin(user)
 
 
-def access_ended_message(user: User) -> str | None:
+def access_ended_message(user: User, org_name: str | None = None) -> str | None:
     """Why a student can no longer use Notenix, or None while their access is live.
     Staff and accounts with no access_until are never blocked."""
     until = getattr(user, "access_until", None)
@@ -57,6 +57,8 @@ def access_ended_message(user: User) -> str | None:
         return None
     if datetime.utcnow() <= until:
         return None
+    if not in_home_org(user):
+        return f"Your access ended on {until.strftime('%d %b %Y')}. Please contact {org_name or 'your tutoring centre'} to renew."
     if getattr(user, "access_kind", None) == "pending":
         return "We're confirming your payment. Your access will switch on as soon as it arrives, and we'll email you."
     if getattr(user, "help_plan", None) and not getattr(user, "ks3_year", None):
@@ -77,6 +79,35 @@ def access_ended_message(user: User) -> str | None:
 
 # Paths a not-yet-activated student may still call (the activation screen itself).
 _ACTIVATION_OK = ("/auth/me", "/auth/activation/send-code", "/auth/activation/verify")
+
+# Beyond Tutors' / Notenix's own products and back office. Accounts of other institutes never
+# reach these: they are paid to Beyond Tutors, staffed by its tutors, or show its whole user base.
+_HOME_ONLY = ("/admin", "/payments", "/requests", "/help", "/teacher/help", "/doubt", "/ks3", "/series",
+              "/partners", "/cbse", "/sync", "/courses/buy")
+
+
+# ── Institutes (multi-tenancy) ───────────────────────────────────────────────
+
+def org_id_of(user: User) -> int:
+    return getattr(user, "org_id", None) or HOME_ORG_ID
+
+
+def in_home_org(user: User) -> bool:
+    return org_id_of(user) == HOME_ORG_ID
+
+
+def same_org(a: User, b: User) -> bool:
+    return org_id_of(a) == org_id_of(b)
+
+
+def _home_only_path(path: str) -> bool:
+    p = path.rstrip("/")
+    return any(p == pre or p.startswith(pre + "/") for pre in _HOME_ONLY)
+
+
+def _sat_path(path: str) -> bool:
+    p = path.rstrip("/")
+    return p == "/sat" or p.startswith("/sat/")
 
 
 async def get_current_user(
@@ -101,7 +132,19 @@ async def get_current_user(
         raise creds_exc
     if getattr(user, "is_active", True) is False:
         raise HTTPException(status_code=403, detail="Your account has been suspended. Contact support.")
-    ended = access_ended_message(user)
+    from services.mail_template import use_brand
+    org = None
+    use_brand(None)
+    if not in_home_org(user):
+        org = await db.get(Organisation, org_id_of(user))
+        if org is None or not org.is_active:
+            raise HTTPException(status_code=403, detail="This institute's Notenix account is paused. Please contact your tutoring centre.")
+        path = request.url.path
+        if _home_only_path(path) or (_sat_path(path) and "sat" not in (org.library_courses or [])):
+            raise HTTPException(status_code=403, detail="This part of Notenix isn't available on your institute's account.")
+        use_brand(org)   # emails sent during this request carry the institute's name
+    request.state.org = org
+    ended = access_ended_message(user, org.name if org else None)
     if ended:
         raise HTTPException(status_code=403, detail=ended)
     if getattr(user, "needs_activation", False) and not request.url.path.rstrip("/").endswith(_ACTIVATION_OK):
@@ -114,7 +157,43 @@ def _admin_emails() -> set[str]:
 
 
 def is_admin(user: User) -> bool:
-    return (getattr(user, "role", None) == "admin") or (user.email.lower() in _admin_emails())
+    """Platform admin: an admin of the home organisation (Beyond Tutors), or in ADMIN_EMAILS.
+    Sees everything. An institute's own admin is NOT this: see is_org_admin."""
+    if user.email.lower() in _admin_emails():
+        return True
+    return getattr(user, "role", None) == "admin" and in_home_org(user)
+
+
+def is_org_admin(user: User) -> bool:
+    """Runs an institute: manages its users, branding and all of its tests, notes and marks."""
+    return getattr(user, "role", None) == "admin" or is_admin(user)
+
+
+def owner_clause(owner_col, user: User):
+    """WHERE clause limiting rows (by their owner's user id) to what this staff member may see:
+    platform admin - everything (None); institute admin - anything owned inside their institute;
+    teacher - their own."""
+    if is_admin(user):
+        return None
+    if is_org_admin(user):
+        return owner_col.in_(select(User.id).where(User.org_id == org_id_of(user)))
+    return owner_col == user.id
+
+
+async def may_manage(user: User, owner_id: int | None, db: AsyncSession) -> bool:
+    """May this staff member act on something owned by owner_id (a test, a note…)?"""
+    if is_admin(user) or (owner_id is not None and owner_id == user.id):
+        return True
+    if is_org_admin(user) and owner_id is not None:
+        owner = await db.get(User, owner_id)
+        return owner is not None and same_org(owner, user)
+    return False
+
+
+async def require_org_admin(user: User = Depends(get_current_user)) -> User:
+    if not is_org_admin(user):
+        raise HTTPException(status_code=403, detail="Institute admin access required")
+    return user
 
 
 def _role(user: User) -> str:

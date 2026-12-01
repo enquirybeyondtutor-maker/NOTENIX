@@ -10,6 +10,7 @@ not mailboxes. recipients() sends to the parent's email instead (worded for a pa
 the student as well when their login is a real address.
 """
 import base64
+import re
 import smtplib
 import secrets
 from html import escape
@@ -30,7 +31,7 @@ def generate_otp() -> str:
 
 
 def _from() -> tuple[str, str]:
-    name = settings.smtp_from_name or "Notenix"
+    name = re.sub(r'[<>"\r\n,;]', "", T.sender_name()).strip() or "Notenix"
     email = settings.email_from or settings.smtp_from or settings.smtp_user or "onboarding@resend.dev"
     return name, email
 
@@ -40,7 +41,8 @@ def is_mailbox(address: str | None) -> bool:
     if not address or "@" not in address:
         return False
     domain = address.rsplit("@", 1)[1].lower()
-    return domain not in login_domains()
+    # Institute login IDs are always name@<institute>.notenix.com (routers/org.py).
+    return domain not in login_domains() and not domain.endswith(".notenix.com")
 
 
 def login_domains() -> set[str]:
@@ -106,7 +108,7 @@ async def _send_resend(to_email: str, subject: str, html: str, text: str,
                        attachments: list[Attachment] | None = None) -> None:
     name, email = _from()
     body = {"from": f"{name} <{email}>", "to": [to_email], "subject": subject, "html": html, "text": text,
-            "reply_to": settings.support_email}
+            "reply_to": T.support_address()}
     if attachments:
         body["attachments"] = [{"filename": f, "content": base64.b64encode(c).decode()} for f, c in attachments]
     async with httpx.AsyncClient(timeout=60 if attachments else 20) as client:
@@ -124,7 +126,7 @@ async def _send_brevo(to_email: str, subject: str, html: str, text: str,
     name, email = _from()
     body = {
         "sender": {"name": name, "email": email},
-        "replyTo": {"email": settings.support_email, "name": "Notenix support"},
+        "replyTo": {"email": T.support_address(), "name": "Support"},
         "to": [{"email": to_email}],
         "subject": subject,
         "htmlContent": html,
@@ -149,7 +151,7 @@ def _send_smtp_sync(to_email: str, subject: str, html: str, text: str,
     msg["Subject"] = subject
     msg["From"] = f"{name} <{email}>"
     msg["To"] = to_email
-    msg["Reply-To"] = settings.support_email
+    msg["Reply-To"] = T.support_address()
     msg.set_content(text)
     msg.add_alternative(html, subtype="html")
     for fname, content in attachments or []:

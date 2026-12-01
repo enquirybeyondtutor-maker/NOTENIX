@@ -13,7 +13,7 @@ from sqlalchemy import select
 
 from database import get_db
 from models import User, Test, TestAssignment, TestAttempt
-from security import require_teacher, is_admin, can_mark_written
+from security import require_teacher, is_admin, may_manage, owner_clause
 from services.grading import finalize_written_marks, estimate_grade
 from services.email import send_marked_email, marker_inbox, send_work_pdf
 
@@ -40,8 +40,9 @@ async def queue(marker: User = Depends(require_teacher), db: AsyncSession = Depe
         .where(TestAttempt.status == "awaiting_marking")
         .order_by(TestAttempt.completed_at.asc())
     )
-    if not is_admin(marker):
-        q = q.where(Test.owner_id == marker.id)
+    scope = owner_clause(Test.owner_id, marker)
+    if scope is not None:
+        q = q.where(scope)
     rows = (await db.execute(q)).all()
     return [{
         "attempt_id": at.id,
@@ -62,7 +63,7 @@ async def _load_for_marking(attempt_id: int, marker: User, db: AsyncSession):
     if not row:
         raise HTTPException(404, "Attempt not found")
     attempt, test = row
-    if not can_mark_written(marker, test):
+    if not await may_manage(marker, test.owner_id, db):
         raise HTTPException(403, "You don't have permission to mark this attempt.")
     return attempt, test
 

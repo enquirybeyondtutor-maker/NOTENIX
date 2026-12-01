@@ -3,11 +3,43 @@ from sqlalchemy import UniqueConstraint, String, Integer, Float, Boolean, DateTi
 from sqlalchemy.orm import Mapped, mapped_column, relationship, column_property
 from database import Base
 
+# The organisation every pre-institute account belongs to (Beyond Tutors / Notenix itself).
+# Its admins are the platform admins; its paid products (KS3, SAT, CBSE, payments…) are its own.
+HOME_ORG_ID = 1
+
+
+class Organisation(Base):
+    """A tutoring company using Notenix (an "institute"). Every user belongs to exactly one.
+    Staff only ever see students, tests, notes and marks inside their own organisation."""
+    __tablename__ = "organisations"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    slug: Mapped[str] = mapped_column(String(40), unique=True, index=True)        # "brightminds"
+    name: Mapped[str] = mapped_column(String(120))                               # "BrightMinds Tutoring"
+    # Login IDs are name@<login_domain>; no mailbox behind them. Unique across Notenix.
+    login_domain: Mapped[str] = mapped_column(String(80), unique=True, index=True)
+    logo: Mapped[str | None] = mapped_column(Text, nullable=True)                 # data URI (PNG/SVG/JPEG)
+    brand_color: Mapped[str | None] = mapped_column(String(7), nullable=True)     # "#5444DC"
+    support_email: Mapped[str | None] = mapped_column(String(255), nullable=True)  # Reply-To + email footer
+    country: Mapped[str | None] = mapped_column(String(60), nullable=True)
+    # Shared Notenix library courses this institute's students may open by themselves
+    # (keys from services/courses.py, e.g. ["igcse-chemistry", "sat"]). Empty = assigned work only.
+    library_courses: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    max_students: Mapped[int | None] = mapped_column(Integer, nullable=True)     # seat limit; NULL = unlimited
+    plan: Mapped[str | None] = mapped_column(String(20), nullable=True)          # starter | growth | academy | pilot
+    # What the institute pays Notenix per month (for the platform revenue dashboard). 0 = free pilot.
+    monthly_fee: Mapped[float | None] = mapped_column(Float, nullable=True)
+    fee_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)   # USD, GBP, AED…
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")  # False = suspended
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
 
 class User(Base):
     __tablename__ = "users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organisations.id"), default=HOME_ORG_ID,
+                                        server_default=str(HOME_ORG_ID), index=True)
     email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
     password_hash: Mapped[str] = mapped_column(String(255))
     full_name: Mapped[str] = mapped_column(String(120))

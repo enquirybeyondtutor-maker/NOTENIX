@@ -34,7 +34,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/settings") ||
     pathname.startsWith("/requests") ||
     pathname.startsWith("/pay") ||
-    pathname.startsWith("/leaderboard");
+    pathname.startsWith("/leaderboard") ||
+    pathname.startsWith("/notes") ||
+    pathname.startsWith("/institute");
 
   return (
     <>

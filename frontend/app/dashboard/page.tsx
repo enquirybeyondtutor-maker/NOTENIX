@@ -50,7 +50,7 @@ export default function StudentDashboard() {
     <PageContainer>
       <PageHeader
         title={`Welcome back, ${user?.full_name?.split(" ")[0] || "there"}`}
-        subtitle={data?.plan === "pro" ? "Pro member" : "Free plan"}
+        subtitle={user?.org?.name || (data?.plan === "pro" ? "Pro member" : undefined)}
         actions={
           <div className="flex gap-2">
             <Button href="/courses" variant="secondary"><Layers size={16} /> My courses</Button>
@@ -63,7 +63,7 @@ export default function StudentDashboard() {
         <StatCard label="Total XP" value={data?.xp ?? 0} icon={Star} />
         <StatCard label="Day streak" value={data?.streak ?? 0} icon={Flame} />
         <StatCard label="Tests done" value={completedCount} icon={CheckCircle2} />
-        <StatCard label="Avg score" value={data?.avg_score != null ? `${data.avg_score}%` : "—"} icon={Target} />
+        <StatCard label="Avg score" value={data?.avg_score != null ? `${Math.round(data.avg_score)}%` : "—"} icon={Target} />
       </div>
 
       {/* From your tutor: new notes, homework to hand in, tests to sit — what students must not miss */}
@@ -146,10 +146,10 @@ export default function StudentDashboard() {
                 <div key={i} className="flex items-center justify-between py-2.5">
                   <div className="text-sm">
                     <span className="font-medium text-ink">{humanize(r.subject)}</span>
-                    <span className="text-ink-subtle"> · {humanize(r.topic)}</span>
+                    <span className="text-ink-subtle"> · {r.mode === "test" ? r.topic : humanize(r.topic)}</span>
                     {r.mode === "exam" && <span className="ml-1 text-xs text-brand-600">(exam)</span>}
                   </div>
-                  <span className="text-sm font-semibold text-ink">{r.score}%</span>
+                  <span className="text-sm font-semibold text-ink">{Math.round(r.score)}%</span>
                 </div>
               ))}
             </div>

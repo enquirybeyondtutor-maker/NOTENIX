@@ -27,7 +27,8 @@ const MATHS_COURSES: Record<string, string[]> = {
 const LEVELS = ["GCSE", "A-Level", "IGCSE", "SAT", "ESAT", "TMUA", "TARA", "HSC", "VCE", "QCE", "WACE", "NCEA", "CBSE", "ICSE", "JEE", "NEET"];
 const DIFFICULTIES = ["easy", "medium", "hard"];
 
-type Mode = "ai" | "manual" | "pdf" | "photo";
+// Questions come from the tutor (typed, uploaded or screenshots). AI topic generation was removed (Dec 2026).
+type Mode = "manual" | "pdf" | "photo";
 interface ManualQ {
   question: string;
   options: string[];
@@ -67,7 +68,7 @@ function compressImage(file: File, maxSide = 1500): Promise<string> {
 export default function NewTestPage() {
   const router = useRouter();
   const { ready } = useAuthGuard("teacher");
-  const [mode, setMode] = useState<Mode>("ai");
+  const [mode, setMode] = useState<Mode>("manual");
   const [meta, setMeta] = useState({
     title: "", subject: "chemistry", topic: "", level: "GCSE",
     exam_board: "AQA", difficulty: "medium", num_questions: 10, duration_minutes: 30,
@@ -199,28 +200,12 @@ export default function NewTestPage() {
       }
     }
 
-    // ---- AI ----
-    if (!meta.topic.trim()) {
-      setError("Please enter a topic.");
-      return;
-    }
-    setBusy(true);
-    try {
-      const { data } = await teacherAPI.createTest({
-        ...meta, title: meta.title.trim() || `${meta.topic} test`,
-        kind, generate: true, duration_minutes: meta.duration_minutes || null,
-      });
-      router.replace(`/teacher/tests/${data.id}`);
-    } catch (e: any) {
-      setError(e.response?.data?.detail || "Could not create the test. Please try again.");
-      setBusy(false);
-    }
   }
 
   if (!ready) return <Spinner />;
 
   if (busy) {
-    const label = mode === "manual" || mode === "photo" ? "Saving your test…" : mode === "pdf" ? "Reading your PDF & writing questions…" : `Generating ${meta.num_questions} questions on ${meta.topic}…`;
+    const label = mode === "manual" || mode === "photo" ? "Saving your test…" : "Reading your PDF & writing questions…";
     return (
       <div className="mx-auto flex max-w-md flex-col items-center px-4 py-24 text-center">
         <span className="grid h-14 w-14 place-items-center rounded-2xl bg-brand-50 text-brand-600">
@@ -233,7 +218,6 @@ export default function NewTestPage() {
   }
 
   const MODES: { id: Mode; label: string; icon: typeof Wand2; desc: string }[] = [
-    { id: "ai", label: "AI generate", icon: Wand2, desc: "From a topic" },
     { id: "manual", label: "Write manually", icon: PenLine, desc: "Author each MCQ" },
     { id: "pdf", label: "From PDF or image", icon: FileUp, desc: "Past paper → MCQ or written" },
     { id: "photo", label: "Photo questions", icon: Images, desc: "Screenshots as questions" },
@@ -251,7 +235,7 @@ export default function NewTestPage() {
         </span>
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-ink">{kind === "homework" ? "Set homework" : "Create a test"}</h1>
-          <p className="mt-1 text-sm text-ink-muted">Generate with AI, write questions by hand, or upload a PDF or image — as multiple-choice or written-answer.</p>
+          <p className="mt-1 text-sm text-ink-muted">Write questions by hand, or upload a PDF or image — as multiple-choice or written-answer.</p>
         </div>
       </div>
 
@@ -280,7 +264,7 @@ export default function NewTestPage() {
       </div>
 
       {/* Mode selector */}
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid gap-3 sm:grid-cols-3">
         {MODES.map((m) => (
           <button
             key={m.id}
@@ -319,7 +303,7 @@ export default function NewTestPage() {
               </Select>
             </Field>
             <Field label="Topic" hint={mode === "pdf" ? "Optional — inferred from the document." : undefined}>
-              <Input value={meta.topic} onChange={(e) => set("topic", e.target.value)} placeholder="e.g. Bonding & structure" required={mode === "ai"} />
+              <Input value={meta.topic} onChange={(e) => set("topic", e.target.value)} placeholder="e.g. Bonding & structure" />
             </Field>
           </div>
           <div className="grid gap-5 sm:grid-cols-3">
@@ -351,26 +335,6 @@ export default function NewTestPage() {
         </div>
 
         {/* Mode-specific */}
-        {mode === "ai" && (
-          <div className="card space-y-5 p-6">
-            <div className="grid gap-5 sm:grid-cols-2">
-              <Field label="Difficulty">
-                <Select value={meta.difficulty} onChange={(e) => set("difficulty", e.target.value)}>
-                  {DIFFICULTIES.map((d) => <option key={d} value={d}>{d[0].toUpperCase() + d.slice(1)}</option>)}
-                </Select>
-              </Field>
-              <Field label="Number of questions" hint="1–30">
-                <Input type="number" min={1} max={30} value={meta.num_questions}
-                  onChange={(e) => set("num_questions", Math.max(1, Math.min(30, Number(e.target.value) || 1)))} />
-              </Field>
-            </div>
-            <div className="flex items-center justify-between border-t border-line pt-5">
-              <span className="inline-flex items-center gap-1.5 text-xs text-ink-subtle"><Sparkles size={13} className="text-brand-600" /> AI-drafted questions, review before assigning</span>
-              <Button type="submit" size="lg"><Wand2 size={16} /> Generate test</Button>
-            </div>
-          </div>
-        )}
-
         {mode === "pdf" && (
           <div className="card space-y-5 p-6">
             <Field label="Upload PDF or images" hint="Past paper, worksheet, or one or more screenshots / photos of the questions.">

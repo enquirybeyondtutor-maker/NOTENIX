@@ -6,16 +6,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 from datetime import datetime, timedelta
 from database import get_db
-from models import User
+from models import User, Organisation
 from security import (
     hash_password, verify_password, password_needs_rehash, create_token, get_current_user, is_admin,
-    can_write_practice, ai_marks_for, access_ended_message,
+    can_write_practice, ai_marks_for, access_ended_message, is_org_admin, in_home_org, org_id_of,
 )
 from services.email import (login_domains, generate_otp, send_otp_email, EmailSendError, best_address, student_inbox,
                             is_mailbox, in_background, send_update_email_confirmed)
 from config import settings
 
-CLOSED_MSG = "Notenix accounts are issued by Beyond Tutors. Please contact your tutor or hello@thebeyondtutors.com."
+CLOSED_MSG = "Notenix accounts are issued by your tutoring centre. Please ask your tutor for your user ID."
 
 
 def _require_open_signup():
@@ -27,6 +27,7 @@ EMAIL_FAIL_MSG = "We couldn't send the verification email right now. Please try 
 
 from services import pricing
 from services import doubt
+from services.orgs import public_org
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -108,6 +109,8 @@ def _user_dict(u: User) -> dict:
     return {
         "id": u.id, "email": u.email, "full_name": u.full_name,
         "role": role,
+        "org_id": org_id_of(u),
+        "is_org_admin": is_org_admin(u),   # runs their institute's console (/institute)
         "name_change_available_at": _name_change_available_at(u),
         "is_admin": is_admin(u),
         "is_active": getattr(u, "is_active", True),
@@ -308,7 +311,12 @@ async def login(form: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = 
         raise HTTPException(403, "Your account has been suspended. Please contact support.")
     if getattr(user, "is_verified", True) is False:
         raise HTTPException(403, "Please verify your email before signing in.")
-    ended = access_ended_message(user)
+    org = None
+    if not in_home_org(user):
+        org = await db.get(Organisation, org_id_of(user))
+        if org is None or not org.is_active:
+            raise HTTPException(403, "This institute's Notenix account is paused. Please contact your tutoring centre.")
+    ended = access_ended_message(user, org.name if org else None)
     if ended:
         raise HTTPException(403, ended)
     if (user.role or "student") == "student" and not is_admin(user):
@@ -318,7 +326,9 @@ async def login(form: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = 
         user.password_hash = hash_password(form.password)  # faster checks from next sign-in
     user.last_active = datetime.utcnow()
     await db.commit()
-    return {"access_token": create_token(user.id, user.token_version or 0), "token_type": "bearer", "user": _user_dict(user)}
+    d = _user_dict(user)
+    d["org"] = public_org(org) if org else None
+    return {"access_token": create_token(user.id, user.token_version or 0), "token_type": "bearer", "user": d}
 
 
 @router.get("/me")
@@ -326,6 +336,10 @@ async def me(user: User = Depends(get_current_user), db: AsyncSession = Depends(
     d = _user_dict(user)
     if d["needs_activation"]:   # the activation terms show the exact price for this account
         d["subscription"] = await _subscription_for(user, db)
+    # The institute the user belongs to (name, logo, colour), so the app can wear its branding.
+    # None = Notenix / Beyond Tutors itself.
+    org = None if in_home_org(user) else await db.get(Organisation, org_id_of(user))
+    d["org"] = public_org(org) if org else None
     return d
 
 

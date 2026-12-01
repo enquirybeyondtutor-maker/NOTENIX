@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from database import get_db, SessionLocal
 from models import User, Test, TestAttempt
-from security import require_teacher, is_admin
+from security import require_teacher, is_admin, owner_clause, same_org
 from services import report as rpt
 
 router = APIRouter(prefix="/reports", tags=["reports"])
@@ -33,8 +33,9 @@ async def _visible_attempts(staff: User, db: AsyncSession, student_id: int | Non
                 TestAttempt.excluded_from_analysis == False))  # noqa: E712
     if student_id is not None:
         q = q.where(TestAttempt.student_id == student_id)
-    if not is_admin(staff):
-        q = q.where(Test.owner_id == staff.id)
+    scope = owner_clause(Test.owner_id, staff)
+    if scope is not None:
+        q = q.where(scope)
     return (await db.execute(q.order_by(TestAttempt.completed_at))).all()
 
 
@@ -64,7 +65,7 @@ async def candidates(staff: User = Depends(require_teacher), db: AsyncSession = 
 
 async def _build(data: BuildIn, staff: User, db: AsyncSession) -> dict:
     student = (await db.execute(select(User).where(User.id == data.student_id))).scalar_one_or_none()
-    if not student:
+    if not student or not (is_admin(staff) or same_org(student, staff)):
         raise HTTPException(404, "Student not found")
     rows = [(a, t) for a, t in await _visible_attempts(staff, db, data.student_id) if rpt.exam_key(t) == data.exam]
     if data.attempt_ids:
