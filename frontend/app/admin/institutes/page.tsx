@@ -91,7 +91,8 @@ export default function InstitutesPage() {
                       <div className="font-medium text-ink">{o.name} {!o.is_active && <Badge tone="danger" className="ml-1">Paused</Badge>}</div>
                       <div className="text-xs text-ink-subtle">{o.slug}{o.country ? ` · ${o.country}` : ""}</div>
                     </td>
-                    <td className="px-4 py-2.5"><Badge tone={o.plan === "pilot" ? "warning" : "brand"}>{o.plan || "—"}</Badge></td>
+                    <td className="px-4 py-2.5"><Badge tone={o.plan === "pilot" ? "warning" : "brand"}>{o.plan || "—"}</Badge>
+                      {o.pdf_upload && <Badge tone="neutral" className="ml-1">PDF</Badge>}</td>
                     <td className="px-4 py-2.5 text-right">{o.monthly_fee ? `${o.fee_currency || "USD"} ${o.monthly_fee}` : "Free"}</td>
                     <td className="px-4 py-2.5 text-right">{o.students}{o.max_students ? <span className="text-ink-subtle"> / {o.max_students}</span> : null}</td>
                     <td className="px-4 py-2.5 text-right">{o.active_students_7d}</td>
@@ -208,6 +209,7 @@ function EditOrg({ org, catalogue, onClose, onSaved }: { org: PlatformOrg; catal
   const [fee, setFee] = useState(org.monthly_fee != null ? String(org.monthly_fee) : "");
   const [cur, setCur] = useState(org.fee_currency || "USD");
   const [courses, setCourses] = useState(org.library_courses.map((c) => c.key));
+  const [pdf, setPdf] = useState(!!org.pdf_upload);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -215,7 +217,7 @@ function EditOrg({ org, catalogue, onClose, onSaved }: { org: PlatformOrg; catal
     setBusy(true); setError("");
     try {
       await platformAPI.update(org.id, {
-        plan, library_courses: courses, fee_currency: cur, monthly_fee: fee ? Number(fee) : 0,
+        plan, library_courses: courses, fee_currency: cur, pdf_upload: pdf, monthly_fee: fee ? Number(fee) : 0,
         ...(seats ? { max_students: Number(seats) } : { clear_max_students: true }), ...extra,
       });
       onSaved();
@@ -248,6 +250,10 @@ function EditOrg({ org, catalogue, onClose, onSaved }: { org: PlatformOrg; catal
       </div>
       <div className="mt-4"><label className="text-sm font-medium text-ink">Library courses</label>
         <div className="mt-1"><CourseList catalogue={catalogue} value={courses} onChange={setCourses} /></div></div>
+      <label className="mt-4 flex items-center gap-2 text-sm text-ink">
+        <input type="checkbox" checked={pdf} onChange={(e) => setPdf(e.target.checked)} />
+        Tutors can build tests from a PDF or image <span className="text-ink-subtle">(read by AI)</span>
+      </label>
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button onClick={() => save()} loading={busy}>Save</Button>

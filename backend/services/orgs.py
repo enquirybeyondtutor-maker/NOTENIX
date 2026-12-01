@@ -77,6 +77,7 @@ def public_org(org: Organisation | None) -> dict | None:
         "brand_color": org.brand_color,
         "support_email": org.support_email,
         "login_domain": org.login_domain,
+        "pdf_upload": bool(org.pdf_upload),   # tutors may build tests from a PDF/image
     }
 
 

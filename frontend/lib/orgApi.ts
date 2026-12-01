@@ -16,6 +16,7 @@ export type OrgSettings = {
   support_email: string | null; login_domain: string; country: string | null; plan: string | null;
   max_students: number | null; is_active: boolean; monthly_fee: number | null; fee_currency: string | null;
   library_courses: { key: string; name: string }[];
+  pdf_upload: boolean;
 };
 
 export type OrgOverview = {
@@ -73,7 +74,7 @@ export const platformAPI = {
   }) => api.post<{ org: OrgSettings; admin: OrgUser; password: string }>("/platform/orgs", data),
   update: (id: number, data: Partial<{
     name: string; country: string; plan: string; max_students: number; clear_max_students: boolean;
-    library_courses: string[]; is_active: boolean; monthly_fee: number; fee_currency: string;
+    library_courses: string[]; is_active: boolean; monthly_fee: number; fee_currency: string; pdf_upload: boolean;
   }>) => api.put<OrgSettings>(`/platform/orgs/${id}`, data),
 };
 

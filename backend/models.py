@@ -26,6 +26,8 @@ class Organisation(Base):
     # (keys from services/courses.py, e.g. ["igcse-chemistry", "sat"]). Empty = assigned work only.
     library_courses: Mapped[list | None] = mapped_column(JSON, nullable=True)
     max_students: Mapped[int | None] = mapped_column(Integer, nullable=True)     # seat limit; NULL = unlimited
+    # Tutors may build tests from an uploaded PDF/image (read by AI). Off until Notenix switches it on.
+    pdf_upload: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
     plan: Mapped[str | None] = mapped_column(String(20), nullable=True)          # starter | growth | academy | pilot
     # What the institute pays Notenix per month (for the platform revenue dashboard). 0 = free pilot.
     monthly_fee: Mapped[float | None] = mapped_column(Float, nullable=True)

@@ -137,14 +137,22 @@ async def migrate_orgs():
                 await conn.execute(text(
                     "SELECT setval(pg_get_serial_sequence('organisations', 'id'), "
                     "GREATEST((SELECT MAX(id) FROM organisations), 1))"))
+        org_cols = [("monthly_fee", "DOUBLE PRECISION", "FLOAT"), ("fee_currency", "VARCHAR(3)", "VARCHAR(3)"),
+                    ("pdf_upload", "BOOLEAN DEFAULT FALSE", "BOOLEAN DEFAULT 0")]
         if engine.dialect.name == "postgresql":
             await conn.execute(text(
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS org_id INTEGER DEFAULT 1 REFERENCES organisations(id)"))
             await conn.execute(text("CREATE INDEX IF NOT EXISTS ix_users_org_id ON users (org_id)"))
+            for col, pg, _ in org_cols:
+                await conn.execute(text(f"ALTER TABLE organisations ADD COLUMN IF NOT EXISTS {col} {pg}"))
         else:
             cols = {c[1] for c in (await conn.execute(text("PRAGMA table_info(users)"))).all()}
             if "org_id" not in cols:
                 await conn.execute(text("ALTER TABLE users ADD COLUMN org_id INTEGER DEFAULT 1"))
+            ocols = {c[1] for c in (await conn.execute(text("PRAGMA table_info(organisations)"))).all()}
+            for col, _, lite in org_cols:
+                if col not in ocols:
+                    await conn.execute(text(f"ALTER TABLE organisations ADD COLUMN {col} {lite}"))
         await conn.execute(text("UPDATE users SET org_id = 1 WHERE org_id IS NULL"))
 
 

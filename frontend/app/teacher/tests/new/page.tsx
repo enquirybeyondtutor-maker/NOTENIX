@@ -14,7 +14,7 @@ import { Input, Select, Field } from "@/components/ui/Input";
 import { cn } from "@/lib/utils";
 
 const SUBJECTS = ["maths", "biology", "chemistry", "physics", "computer_science", "economics", "english_literature", "geography", "history", "psychology", "business"];
-const BOARDS = ["AQA", "Edexcel", "OCR", "Cambridge", "WJEC", "CCEA"];
+const BOARDS = ["AQA", "Edexcel", "OCR", "Cambridge", "WJEC", "CCEA", "WAEC", "NECO", "KNEC"];
 // AU/NZ maths is several separate courses; for these the "board" picker chooses the course,
 // and that is what decides which students' courses the test belongs to.
 const MATHS_COURSES: Record<string, string[]> = {
@@ -24,7 +24,8 @@ const MATHS_COURSES: Record<string, string[]> = {
   WACE: ["Maths Essential", "Maths Applications", "Maths Methods", "Maths Specialist"],
   NCEA: ["Level 1 Maths", "Level 2 Maths", "Level 3 Calculus", "Level 3 Statistics"],
 };
-const LEVELS = ["GCSE", "A-Level", "IGCSE", "SAT", "ESAT", "TMUA", "TARA", "HSC", "VCE", "QCE", "WACE", "NCEA", "CBSE", "ICSE", "JEE", "NEET"];
+// Local exams (WAEC, NECO, KCSE…) are listed so institutes can set work for them.
+const LEVELS = ["GCSE", "A-Level", "IGCSE", "WAEC", "NECO", "KCSE", "SAT", "ESAT", "TMUA", "TARA", "HSC", "VCE", "QCE", "WACE", "NCEA", "CBSE", "ICSE", "JEE", "NEET"];
 const DIFFICULTIES = ["easy", "medium", "hard"];
 
 // Questions come from the tutor (typed, uploaded or screenshots). AI topic generation was removed (Dec 2026).
@@ -85,6 +86,9 @@ export default function NewTestPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const isAdmin = !!getUser()?.is_admin;
+  // PDF/image upload is read by AI: Beyond Tutors always, other institutes once Notenix switches it on.
+  const org = getUser()?.org;
+  const pdfAllowed = !org || !!org.pdf_upload;
 
   // Preselect Homework when arriving from the "Set homework" button.
   useEffect(() => {
@@ -219,7 +223,7 @@ export default function NewTestPage() {
 
   const MODES: { id: Mode; label: string; icon: typeof Wand2; desc: string }[] = [
     { id: "manual", label: "Write manually", icon: PenLine, desc: "Author each MCQ" },
-    { id: "pdf", label: "From PDF or image", icon: FileUp, desc: "Past paper → MCQ or written" },
+    ...(pdfAllowed ? [{ id: "pdf" as Mode, label: "From PDF or image", icon: FileUp, desc: "Past paper → MCQ or written" }] : []),
     { id: "photo", label: "Photo questions", icon: Images, desc: "Screenshots as questions" },
   ];
 
@@ -235,7 +239,7 @@ export default function NewTestPage() {
         </span>
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-ink">{kind === "homework" ? "Set homework" : "Create a test"}</h1>
-          <p className="mt-1 text-sm text-ink-muted">Write questions by hand, or upload a PDF or image — as multiple-choice or written-answer.</p>
+          <p className="mt-1 text-sm text-ink-muted">{pdfAllowed ? "Write questions by hand, or upload a PDF or image — as multiple-choice or written-answer." : "Write questions by hand, or add screenshots of questions."}</p>
         </div>
       </div>
 

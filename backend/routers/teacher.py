@@ -11,7 +11,7 @@ import asyncio
 
 from database import get_db
 from models import User, Question, Test, TestAssignment, TestAttempt
-from security import require_teacher, is_admin, may_manage, org_id_of
+from security import require_teacher, is_admin, may_manage, org_id_of, in_home_org
 from services import ai
 from services.email import send_assignment_email
 from services.pdf_extract import extract_text, render_pages_to_png, crop_figures, read_uploads
@@ -227,6 +227,13 @@ async def create_test_from_pdf(
     test from them. Multiple files are merged into one document in order.
     mode=mcq → multiple-choice (faithful transcription or AI generation).
     mode=written → transcribe extended-response questions + draft mark schemes."""
+    # Reading a paper uses AI (Claude): Beyond Tutors always, other institutes only once Notenix
+    # switches PDF upload on for them (Institutes page). Otherwise they type or photograph questions.
+    from models import Organisation
+    org = None if in_home_org(teacher) else await db.get(Organisation, org_id_of(teacher))
+    if org is not None and not org.pdf_upload:
+        raise HTTPException(403, "Building tests from a PDF isn't part of your institute's plan. "
+                                 "Type the questions, or add them as photo questions.")
     data = await read_uploads(files)
     first_name = files[0].filename or "PDF"
 

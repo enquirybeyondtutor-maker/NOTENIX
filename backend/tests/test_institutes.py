@@ -155,6 +155,15 @@ def test_everything(world):
             assert r.json()["assigned"] == 1
             assert set(r.json()["not_found"]) == {b_kid["login"], "bt.kid@beyondtutors.com"}
 
+            # PDF upload (read by AI) is off for institutes until the super-admin switches it on
+            pdf = {"files": ("paper.pdf", b"%PDF-1.4 not really", "application/pdf")}
+            assert (await c.post("/teacher/tests/from-pdf", headers=a_teach, files=pdf)).status_code == 403
+            assert (await c.post(f"/platform/orgs/{alpha['org']['id']}", headers=boss)).status_code == 405
+            r = await c.put(f"/platform/orgs/{alpha['org']['id']}", headers=boss, json={"pdf_upload": True})
+            assert r.json()["pdf_upload"] is True
+            assert (await c.post("/teacher/tests/from-pdf", headers=a_teach, files=pdf)).status_code != 403
+            await c.put(f"/platform/orgs/{alpha['org']['id']}", headers=boss, json={"pdf_upload": False})
+
             bt_teach, _ = await _login(c, "bt.teacher@beyondtutors.com")
             r = await c.post("/teacher/tests/written", headers=bt_teach, json={
                 "title": "BT test", "subject": "Maths", "questions": [{"question": "1+1?", "marks": 1}]})

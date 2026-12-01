@@ -70,6 +70,7 @@ class NewOrgIn(BaseModel):
     support_email: str | None = None
     monthly_fee: float | None = None   # what they pay Notenix per month
     fee_currency: str = "USD"
+    pdf_upload: bool = False           # build tests from a PDF/image (uses AI)
     admin_name: str                    # the institute's first admin (usually the owner)
 
 
@@ -83,6 +84,7 @@ class OrgUpdateIn(BaseModel):
     is_active: bool | None = None
     monthly_fee: float | None = None
     fee_currency: str | None = None
+    pdf_upload: bool | None = None
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -479,7 +481,8 @@ async def platform_create_org(data: NewOrgIn, admin: User = Depends(require_admi
                        plan=data.plan, max_students=data.max_students,
                        library_courses=_check_courses(data.library_courses),
                        support_email=_clean_email(data.support_email, "Support email"), is_active=True,
-                       monthly_fee=_fee(data.monthly_fee), fee_currency=_currency(data.fee_currency))
+                       monthly_fee=_fee(data.monthly_fee), fee_currency=_currency(data.fee_currency),
+                       pdf_upload=data.pdf_upload)
     db.add(org)
     await db.flush()
     try:
@@ -519,5 +522,7 @@ async def platform_update_org(org_id: int, data: OrgUpdateIn, admin: User = Depe
         org.monthly_fee = _fee(data.monthly_fee)
     if data.fee_currency is not None:
         org.fee_currency = _currency(data.fee_currency)
+    if data.pdf_upload is not None:
+        org.pdf_upload = data.pdf_upload
     await db.commit()
     return _settings_row(org)
