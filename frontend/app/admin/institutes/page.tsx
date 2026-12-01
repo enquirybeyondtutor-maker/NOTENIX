@@ -83,7 +83,7 @@ export default function InstitutesPage() {
                 {orgs.map((o) => (
                   <tr key={o.id} className={cn("border-t border-line", !o.is_active && "opacity-60")}>
                     <td className="px-4 py-2.5">
-                      <div className="font-medium text-ink">{o.name} {o.is_home && <Badge tone="brand" className="ml-1">Home</Badge>}
+                      <div className="font-medium text-ink">{o.name} {o.is_home && <Badge tone="brand" className="ml-1">{o.is_virtual ? "Direct" : "Home"}</Badge>}
                         {!o.is_active && <Badge tone="danger" className="ml-1">Paused</Badge>}</div>
                       <div className="text-xs text-ink-subtle">{o.slug}{o.country ? ` · ${o.country}` : ""}</div>
                     </td>
@@ -101,7 +101,7 @@ export default function InstitutesPage() {
                     <td className="px-4 py-2.5">
                       <div className="flex justify-end gap-1">
                         <Button size="sm" variant="ghost" href={o.is_home ? "/admin" : `/institute?org_id=${o.id}`}><ExternalLink size={14} /> Open</Button>
-                        <Button size="sm" variant="ghost" onClick={() => setEditing(o)}>Edit</Button>
+                        {!o.is_virtual && <Button size="sm" variant="ghost" onClick={() => setEditing(o)}>Edit</Button>}
                       </div>
                     </td>
                   </tr>

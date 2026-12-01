@@ -37,6 +37,8 @@ export type Usage = {
 
 export type PlatformOrg = OrgSettings & Usage & {
   created_at: string | null; is_home: boolean;
+  /** Notenix (direct): Notenix's own customers, reported apart from Beyond Tutors; not editable */
+  is_virtual: boolean;
   /** money collected on Notenix from this institute's people (payments, board passes) */
   collected_30d: Record<string, number>; collected_all: Record<string, number>;
 };

@@ -242,15 +242,24 @@ def test_everything(world):
                 db.add(Payment(user_id=bt_kid_id, purpose="course", reference="T2", amount=99, currency="GBP",
                                status="claimed"))   # not confirmed yet: not counted
                 db.add(Referral(parent_name="P", student_name="S", whatsapp="1", pack="p", price=1499,
-                                status="paid", paid_at=_dt.utcnow()))
+                                status="paid", paid_at=_dt.utcnow()))   # board pass: Notenix's own
+                direct = User(email="riya.parent@example.com", full_name="Riya (direct)", role="student",
+                              password_hash="!", org_id=1)   # signed up on notenix.com, not a BT student
+                db.add(direct)
+                await db.flush()
+                db.add(Payment(user_id=direct.id, purpose="course", reference="T3", amount=109, currency="GBP",
+                               status="confirmed", reviewed_at=_dt.utcnow()))   # TMUA mock series
                 await db.commit()
             s = (await c.get("/platform/summary", headers=owner)).json()
-            assert s["institutes"] == 3 and s["paying_institutes"] == 2   # Alpha's fee + Beyond Tutors' takings
-            assert s["monthly_revenue"] == {"USD": 79.0, "GBP": 149.0, "INR": 1499.0}
-            assert s["students"] == 4 and s["awaiting_marking"] == 1
+            # rows: Notenix (direct), Beyond Tutors, Alpha, Beta
+            assert s["institutes"] == 4 and s["paying_institutes"] == 3
+            assert s["monthly_revenue"] == {"USD": 79.0, "GBP": 258.0, "INR": 1499.0}
+            assert s["students"] == 5 and s["awaiting_marking"] == 1
             listed = (await c.get("/platform/orgs", headers=owner)).json()
-            assert listed[0]["slug"] == "beyond-tutors" and listed[0]["is_home"] is True
-            assert listed[0]["collected_30d"] == {"GBP": 149.0, "INR": 1499.0}
+            assert [r["slug"] for r in listed[:2]] == ["notenix", "beyond-tutors"]
+            assert listed[0]["is_virtual"] and listed[0]["collected_30d"] == {"GBP": 109.0, "INR": 1499.0}
+            assert listed[0]["students"] == 1
+            assert listed[1]["collected_30d"] == {"GBP": 149.0} and listed[1]["students"] == 1
             orgs = {o["slug"]: o for o in listed}
             assert orgs["alpha"]["students"] == 2 and orgs["alpha"]["tests"] == 1
             # …and can open any institute's console
