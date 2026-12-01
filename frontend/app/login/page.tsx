@@ -38,7 +38,8 @@ export default function LoginPage() {
     if (!orgSlug) return;
     api.get(`/org/${orgSlug}/public`).then((r) => setOrg(r.data)).catch(() => setOrg(null));
   }, [orgSlug]);
-  const who = org?.name || "Beyond Tutors";
+  // No institute picked yet: neutral wording (Notenix serves many tutoring centres, not one).
+  const who = org?.name || "your tutor";
   // Carries the pending destination (e.g. /pay) through register, verify and reset.
   const withReturn = (path: string, extra: Record<string, string> = {}) => {
     const qs = new URLSearchParams(extra);
@@ -91,7 +92,7 @@ export default function LoginPage() {
               Practise, get marked, <br /> know what to do next.
             </h2>
             <p className="mt-4 max-w-sm text-brand-100">
-              Homework, tests and class notes from your {who} tutor, all in one place.
+              Homework, tests and class notes from {org ? `your ${org.name} tutor` : "your tutor"}, all in one place.
               Tutors sign in here too.
             </p>
           </div>
@@ -106,7 +107,7 @@ export default function LoginPage() {
             {org ? <span className="text-xl font-bold" style={{ color: org.brand_color || undefined }}>{org.name}</span> : <Logo href="/" />}
           </div>
           <h1 className="text-2xl font-bold text-ink">Welcome back</h1>
-          <p className="mt-1.5 text-sm text-ink-muted">Sign in with the Notenix user ID and password {org ? `${org.name} gave you` : "you were given (e.g. name@notenix.com or name@beyondtutors.com)"}.</p>
+          <p className="mt-1.5 text-sm text-ink-muted">Sign in with the Notenix user ID and password {org ? `${org.name} gave you` : "your tutor gave you"}.</p>
           <ReturnNote returnTo={returnTo} />
 
           {error && (
@@ -134,13 +135,9 @@ export default function LoginPage() {
             </Button>
           </form>
 
-          {!org && <p className="mt-6 text-center text-sm text-ink-muted">
-            New to Beyond Tutors?{" "}
-            <a href="https://www.thebeyondtutors.com/book" className="font-semibold text-brand-600 hover:text-brand-700">
-              Book a free trial class
-            </a>{" "}
-            and we&apos;ll send you a login.
-          </p>}
+          <p className="mt-6 text-center text-sm text-ink-muted">
+            No login yet? Your tutor or tutoring centre will give you one.
+          </p>
         </div>
       </main>
     </div>
