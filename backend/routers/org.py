@@ -20,7 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from database import get_db
 from models import Organisation, User, Test, TestAssignment, TestAttempt, ClassNote, HOME_ORG_ID
 from routers.admin import _new_password, _free_id
-from security import require_org_admin, require_admin, hash_password, org_id_of, in_home_org, is_admin
+from security import require_org_admin, require_super_admin, hash_password, org_id_of, in_home_org, is_super_admin
 from services import courses as course_svc
 from services import orgs as svc
 from services.email import is_mailbox
@@ -96,7 +96,7 @@ def _bad(e: ValueError):
 async def _my_org(user: User, db: AsyncSession, org_id: int | None = None) -> Organisation:
     """The institute this console call acts on: the admin's own; or, for a Notenix platform admin
     (the super-admin over every institute), whichever institute they pass as ?org_id=."""
-    if org_id is not None and is_admin(user):
+    if org_id is not None and is_super_admin(user):
         org = await db.get(Organisation, org_id)
         if not org or org.id == HOME_ORG_ID:
             raise HTTPException(404, "Institute not found")
@@ -426,10 +426,10 @@ async def _usage(db: AsyncSession) -> dict[int, dict]:
 
 
 @router.get("/platform/summary")
-async def platform_summary(admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
+async def platform_summary(admin: User = Depends(require_super_admin), db: AsyncSession = Depends(get_db)):
     """The super-admin view over every institute: how many there are, who is using Notenix,
     and what they pay Notenix each month (per currency)."""
-    orgs = (await db.execute(select(Organisation).where(Organisation.id != HOME_ORG_ID))).scalars().all()
+    orgs = (await db.execute(select(Organisation))).scalars().all()   # Beyond Tutors included
     usage = await _usage(db)
     mrr: dict[str, float] = {}
     for o in orgs:
@@ -451,16 +451,17 @@ async def platform_summary(admin: User = Depends(require_admin), db: AsyncSessio
 
 
 @router.get("/platform/orgs")
-async def platform_orgs(admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
-    orgs = (await db.execute(select(Organisation).where(Organisation.id != HOME_ORG_ID)
-                             .order_by(Organisation.created_at.desc()))).scalars().all()
+async def platform_orgs(admin: User = Depends(require_super_admin), db: AsyncSession = Depends(get_db)):
+    orgs = (await db.execute(select(Organisation).order_by(Organisation.created_at.desc()))).scalars().all()
+    orgs.sort(key=lambda o: o.id != HOME_ORG_ID)   # Beyond Tutors first
     usage = await _usage(db)
-    return [{**_settings_row(o), "created_at": _iso(o.created_at),
+    # is_home: Beyond Tutors itself - managed on /admin, can't be paused or deleted
+    return [{**_settings_row(o), "created_at": _iso(o.created_at), "is_home": o.id == HOME_ORG_ID,
              **usage.get(o.id, _EMPTY)} for o in orgs]
 
 
 @router.post("/platform/orgs")
-async def platform_create_org(data: NewOrgIn, admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
+async def platform_create_org(data: NewOrgIn, admin: User = Depends(require_super_admin), db: AsyncSession = Depends(get_db)):
     """Create an institute and its first admin account. The admin's password is shown once, here."""
     try:
         slug = svc.check_slug(data.slug)
@@ -495,11 +496,13 @@ async def platform_create_org(data: NewOrgIn, admin: User = Depends(require_admi
 
 
 @router.put("/platform/orgs/{org_id}")
-async def platform_update_org(org_id: int, data: OrgUpdateIn, admin: User = Depends(require_admin),
+async def platform_update_org(org_id: int, data: OrgUpdateIn, admin: User = Depends(require_super_admin),
                               db: AsyncSession = Depends(get_db)):
     org = await db.get(Organisation, org_id)
-    if not org or org.id == HOME_ORG_ID:
+    if not org:
         raise HTTPException(404, "Institute not found")
+    if org.id == HOME_ORG_ID and data.is_active is False:
+        raise HTTPException(400, "Beyond Tutors can't be paused.")
     if data.name is not None and len(data.name.strip()) >= 2:
         org.name = data.name.strip()[:120]
     if data.country is not None:
@@ -526,3 +529,20 @@ async def platform_update_org(org_id: int, data: OrgUpdateIn, admin: User = Depe
         org.pdf_upload = data.pdf_upload
     await db.commit()
     return _settings_row(org)
+
+
+@router.delete("/platform/orgs/{org_id}")
+async def platform_delete_org(org_id: int, confirm: str = "", admin: User = Depends(require_super_admin),
+                              db: AsyncSession = Depends(get_db)):
+    """Permanently delete an institute and everything in it. ?confirm= must be its short name."""
+    org = await db.get(Organisation, org_id)
+    if not org:
+        raise HTTPException(404, "Institute not found")
+    if org.id == HOME_ORG_ID:
+        raise HTTPException(400, "Beyond Tutors can't be deleted.")
+    if confirm.strip().lower() != org.slug:
+        raise HTTPException(400, f"To delete, type the institute's short name ({org.slug}) to confirm.")
+    name = org.name
+    gone = await svc.delete_institute(org, db)
+    await db.commit()
+    return {"deleted": name, **gone}

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, GraduationCap, Wallet, Activity, CheckSquare, Plus, KeyRound, Copy, Pause, Play, ExternalLink } from "lucide-react";
+import { Building2, GraduationCap, Wallet, CheckSquare, Plus, KeyRound, Copy, Pause, Play, ExternalLink, Trash2 } from "lucide-react";
 import { getUser } from "@/lib/api";
 import { coursesAPI, type Course } from "@/lib/coursesApi";
 import { platformAPI, moneyLine, PLANS, type PlatformOrg, type PlatformSummary } from "@/lib/orgApi";
@@ -31,7 +31,7 @@ export default function InstitutesPage() {
   };
   useEffect(() => {
     const u = getUser();
-    if (!u?.is_admin) { router.replace("/dashboard"); return; }
+    if (!u?.is_super_admin) { router.replace("/dashboard"); return; }
     load();
     coursesAPI.catalogue().then((r) => setCatalogue(r.data)).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -39,7 +39,6 @@ export default function InstitutesPage() {
 
   if (problem) return <PageContainer><EmptyState icon={Building2} title="Institutes" desc={problem} /></PageContainer>;
   if (!summary || !orgs) return <Spinner label="Loading institutes…" />;
-  const bt = summary.beyond_tutors;
 
   return (
     <PageContainer>
@@ -55,10 +54,6 @@ export default function InstitutesPage() {
         <StatCard label="Tests done (30 days)" value={summary.tests_completed_30d}
           hint={`${summary.awaiting_marking} waiting to be marked`} icon={CheckSquare} />
       </div>
-      <p className="mt-3 text-xs text-ink-subtle">
-        <Activity size={12} className="mr-1 inline" />
-        For comparison, Beyond Tutors itself: {bt.students} students ({bt.active_students_7d} active this week), {bt.tests_completed_30d} tests done in 30 days.
-      </p>
 
       {created && (
         <div className="card mt-6 border-amber-200 bg-amber-50/60 p-5">
@@ -88,7 +83,8 @@ export default function InstitutesPage() {
                 {orgs.map((o) => (
                   <tr key={o.id} className={cn("border-t border-line", !o.is_active && "opacity-60")}>
                     <td className="px-4 py-2.5">
-                      <div className="font-medium text-ink">{o.name} {!o.is_active && <Badge tone="danger" className="ml-1">Paused</Badge>}</div>
+                      <div className="font-medium text-ink">{o.name} {o.is_home && <Badge tone="brand" className="ml-1">Home</Badge>}
+                        {!o.is_active && <Badge tone="danger" className="ml-1">Paused</Badge>}</div>
                       <div className="text-xs text-ink-subtle">{o.slug}{o.country ? ` · ${o.country}` : ""}</div>
                     </td>
                     <td className="px-4 py-2.5"><Badge tone={o.plan === "pilot" ? "warning" : "brand"}>{o.plan || "—"}</Badge>
@@ -102,7 +98,7 @@ export default function InstitutesPage() {
                     <td className="px-4 py-2.5 text-xs text-ink-muted">{o.last_active ? relativeTime(o.last_active) : "Never"}</td>
                     <td className="px-4 py-2.5">
                       <div className="flex justify-end gap-1">
-                        <Button size="sm" variant="ghost" href={`/institute?org_id=${o.id}`}><ExternalLink size={14} /> Open</Button>
+                        <Button size="sm" variant="ghost" href={o.is_home ? "/admin" : `/institute?org_id=${o.id}`}><ExternalLink size={14} /> Open</Button>
                         <Button size="sm" variant="ghost" onClick={() => setEditing(o)}>Edit</Button>
                       </div>
                     </td>
@@ -115,6 +111,7 @@ export default function InstitutesPage() {
       </div>
 
       {editing && <EditOrg org={editing} catalogue={catalogue} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+      {editing && !editing.is_home && <DeleteOrg org={editing} onDeleted={() => { setEditing(null); load(); }} />}
       <CreateOrg catalogue={catalogue} onCreated={(c) => { setCreated(c); load(); }} />
     </PageContainer>
   );
@@ -257,13 +254,48 @@ function EditOrg({ org, catalogue, onClose, onSaved }: { org: PlatformOrg; catal
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
       <div className="mt-4 flex flex-wrap gap-2">
         <Button onClick={() => save()} loading={busy}>Save</Button>
-        {org.is_active ? (
+        {org.is_home ? null : org.is_active ? (
           <Button variant="danger" onClick={() => save({ is_active: false })} disabled={busy}><Pause size={14} /> Pause institute</Button>
         ) : (
           <Button variant="secondary" onClick={() => save({ is_active: true })} disabled={busy}><Play size={14} /> Switch back on</Button>
         )}
       </div>
       <p className="mt-2 text-xs text-ink-subtle">Pausing signs everyone at the institute out and stops them signing in. Nothing is deleted.</p>
+    </div>
+  );
+}
+
+/** Permanently delete an institute: only after typing its short name. */
+function DeleteOrg({ org, onDeleted }: { org: PlatformOrg; onDeleted: () => void }) {
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const go = async () => {
+    setBusy(true); setError("");
+    try {
+      await platformAPI.remove(org.id, typed.trim());
+      onDeleted();
+    } catch (e) {
+      setError(err(e, "Couldn't delete the institute."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="card mt-4 border-red-200 bg-red-50/50 p-6">
+      <h2 className="flex items-center gap-2 font-semibold text-red-700"><Trash2 size={17} /> Delete {org.name}</h2>
+      <p className="mt-1 text-sm text-ink-muted">
+        This permanently deletes the institute and everything in it: {org.students} students, {org.teachers + org.admins} staff,
+        their tests, marks, notes and homework. It can't be undone. To stop access but keep the data, pause it instead.
+      </p>
+      <label className="mt-4 block text-sm text-ink">Type <b className="font-mono">{org.slug}</b> to confirm</label>
+      <div className="mt-1 flex flex-wrap gap-2">
+        <input className={field} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={org.slug} />
+        <Button variant="danger" onClick={go} loading={busy} disabled={typed.trim().toLowerCase() !== org.slug}>
+          <Trash2 size={14} /> Delete permanently
+        </Button>
+      </div>
+      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
     </div>
   );
 }

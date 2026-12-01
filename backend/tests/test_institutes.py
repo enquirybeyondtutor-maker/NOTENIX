@@ -15,6 +15,7 @@ _tmp = tempfile.mkdtemp()
 os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{Path(_tmp, 'institutes.db').as_posix()}"
 os.environ["SECRET_KEY"] = "test-secret"
 os.environ["ADMIN_EMAILS"] = ""
+os.environ["SUPER_ADMIN_EMAILS"] = "owner@notenix.com"   # the Notenix owner
 for k in ("RESEND_API_KEY", "BREVO_API_KEY", "SMTP_PASSWORD", "ANTHROPIC_API_KEY"):
     os.environ[k] = ""
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -50,7 +51,8 @@ async def _login(c, login, password="pass-12345"):
 def world():
     async def build():
         await init_db()
-        await _seed_home("boss@beyondtutors.com", "admin", "Notenix Boss")
+        await _seed_home("owner@notenix.com", "admin", "Notenix Owner")
+        await _seed_home("boss@beyondtutors.com", "admin", "Beyond Tutors Admin")
         await _seed_home("bt.teacher@beyondtutors.com", "teacher", "BT Teacher")
         await _seed_home("bt.kid@beyondtutors.com", "student", "BT Kid")
     asyncio.run(build())
@@ -68,23 +70,39 @@ def client():
 def test_everything(world):
     async def scenario():
         async with client() as c:
+            owner, me = await _login(c, "owner@notenix.com")
+            assert me["is_super_admin"] and me["org"] is None
             boss, me = await _login(c, "boss@beyondtutors.com")
-            assert me["is_admin"] and me["org"] is None
+            assert me["is_admin"] and not me["is_super_admin"] and me["org"] is None
+
+            # Beyond Tutors' admin runs Beyond Tutors, not Notenix: no institute pages
+            for path in ("/platform/orgs", "/platform/summary"):
+                assert (await c.get(path, headers=boss)).status_code == 403, path
+            assert (await c.post("/platform/orgs", headers=boss, json={
+                "name": "Nope", "slug": "nope", "admin_name": "X Y"})).status_code == 403
+            # …and can't see or touch the owner's account
+            bt_list = {u["email"] for u in (await c.get("/admin/users", headers=boss)).json()}
+            assert "owner@notenix.com" not in bt_list and "boss@beyondtutors.com" in bt_list
+            async with SessionLocal() as db:
+                from sqlalchemy import select as _sel
+                owner_id = (await db.execute(_sel(User.id).where(User.email == "owner@notenix.com"))).scalar()
+            assert (await c.post(f"/admin/users/{owner_id}/reset-password", headers=boss)).status_code == 404
+            assert (await c.post(f"/admin/users/{owner_id}/ban", headers=boss)).status_code == 404
 
             # ── Super-admin creates two institutes ────────────────────────────
-            r = await c.post("/platform/orgs", headers=boss, json={
+            r = await c.post("/platform/orgs", headers=owner, json={
                 "name": "Alpha Academy", "slug": "alpha", "country": "Nigeria", "plan": "starter",
                 "max_students": 2, "library_courses": ["igcse-chemistry"], "monthly_fee": 79,
                 "fee_currency": "USD", "admin_name": "Ada Alpha"})
             assert r.status_code == 200, r.text
             alpha = r.json()
             assert alpha["admin"]["login"] == "ada@alpha.notenix.com"
-            r = await c.post("/platform/orgs", headers=boss, json={
+            r = await c.post("/platform/orgs", headers=owner, json={
                 "name": "Beta Tutors", "slug": "beta", "plan": "pilot", "admin_name": "Ben Beta"})
             beta = r.json()
-            assert (await c.post("/platform/orgs", headers=boss, json={
+            assert (await c.post("/platform/orgs", headers=owner, json={
                 "name": "Dup", "slug": "alpha", "admin_name": "X Y"})).status_code == 400
-            assert (await c.post("/platform/orgs", headers=boss, json={
+            assert (await c.post("/platform/orgs", headers=owner, json={
                 "name": "Bad", "slug": "www", "admin_name": "X Y"})).status_code == 400
 
             a_admin, a_me = await _login(c, alpha["admin"]["login"], alpha["password"])
@@ -158,11 +176,11 @@ def test_everything(world):
             # PDF upload (read by AI) is off for institutes until the super-admin switches it on
             pdf = {"files": ("paper.pdf", b"%PDF-1.4 not really", "application/pdf")}
             assert (await c.post("/teacher/tests/from-pdf", headers=a_teach, files=pdf)).status_code == 403
-            assert (await c.post(f"/platform/orgs/{alpha['org']['id']}", headers=boss)).status_code == 405
-            r = await c.put(f"/platform/orgs/{alpha['org']['id']}", headers=boss, json={"pdf_upload": True})
+            assert (await c.post(f"/platform/orgs/{alpha['org']['id']}", headers=owner)).status_code == 405
+            r = await c.put(f"/platform/orgs/{alpha['org']['id']}", headers=owner, json={"pdf_upload": True})
             assert r.json()["pdf_upload"] is True
             assert (await c.post("/teacher/tests/from-pdf", headers=a_teach, files=pdf)).status_code != 403
-            await c.put(f"/platform/orgs/{alpha['org']['id']}", headers=boss, json={"pdf_upload": False})
+            await c.put(f"/platform/orgs/{alpha['org']['id']}", headers=owner, json={"pdf_upload": False})
 
             bt_teach, _ = await _login(c, "bt.teacher@beyondtutors.com")
             r = await c.post("/teacher/tests/written", headers=bt_teach, json={
@@ -213,25 +231,54 @@ def test_everything(world):
             assert "Sam Student" not in names and "Bea Kid" not in names
 
             # ── Super-admin sees every institute ─────────────────────────────
-            s = (await c.get("/platform/summary", headers=boss)).json()
-            assert s["institutes"] == 2 and s["paying_institutes"] == 1
+            s = (await c.get("/platform/summary", headers=owner)).json()
+            assert s["institutes"] == 3 and s["paying_institutes"] == 1   # Beyond Tutors counts too
             assert s["monthly_revenue"] == {"USD": 79.0}
-            assert s["students"] == 3 and s["awaiting_marking"] == 1
-            orgs = {o["slug"]: o for o in (await c.get("/platform/orgs", headers=boss)).json()}
+            assert s["students"] == 4 and s["awaiting_marking"] == 1
+            listed = (await c.get("/platform/orgs", headers=owner)).json()
+            assert listed[0]["slug"] == "beyond-tutors" and listed[0]["is_home"] is True
+            orgs = {o["slug"]: o for o in listed}
             assert orgs["alpha"]["students"] == 2 and orgs["alpha"]["tests"] == 1
             # …and can open any institute's console
-            assert len((await c.get(f"/org/users?org_id={orgs['beta']['id']}", headers=boss)).json()) == 3
+            assert len((await c.get(f"/org/users?org_id={orgs['beta']['id']}", headers=owner)).json()) == 3
             # an institute admin can't use org_id to look at another institute
             ids = {u["login"] for u in (await c.get(f"/org/users?org_id={orgs['beta']['id']}", headers=a_admin)).json()}
             assert not any("beta" in i for i in ids)
 
             # Super-admin pauses an institute: its people are signed out and can't sign in
             sam, _ = await _login(c, a_kid["login"], a_kid_pw)
-            r = await c.put(f"/platform/orgs/{orgs['alpha']['id']}", headers=boss, json={"is_active": False})
+            r = await c.put(f"/platform/orgs/{orgs['alpha']['id']}", headers=owner, json={"is_active": False})
             assert r.status_code == 200
             assert (await c.get("/auth/me", headers=sam)).status_code == 403
             assert (await c.post("/auth/login", data={"username": a_kid["login"], "password": a_kid_pw})).status_code == 403
-            await c.put(f"/platform/orgs/{orgs['alpha']['id']}", headers=boss, json={"is_active": True})
+            await c.put(f"/platform/orgs/{orgs['alpha']['id']}", headers=owner, json={"is_active": True})
+            assert (await c.put("/platform/orgs/1", headers=owner, json={"is_active": False})).status_code == 400
+
+            # ── Deleting an institute removes it and everything in it, nothing else ─
+            beta_id = orgs["beta"]["id"]
+            assert (await c.delete("/platform/orgs/1?confirm=beyond-tutors", headers=owner)).status_code == 400
+            assert (await c.delete(f"/platform/orgs/{beta_id}?confirm=beta", headers=boss)).status_code == 403
+            assert (await c.delete(f"/platform/orgs/{beta_id}?confirm=wrong", headers=owner)).status_code == 400
+            r = await c.delete(f"/platform/orgs/{beta_id}?confirm=beta", headers=owner)
+            assert r.status_code == 200, r.text
+            assert r.json()["people"] == 3
+            assert (await c.post("/auth/login", data={"username": b_kid["login"], "password": "x"})).status_code == 401
+            assert "beta" not in {o["slug"] for o in (await c.get("/platform/orgs", headers=owner)).json()}
+            # Alpha and Beyond Tutors untouched
+            assert len((await c.get("/org/users", headers=a_admin)).json()) == 5
+            assert "bt.kid@beyondtutors.com" in {u["email"] for u in (await c.get("/admin/users", headers=boss)).json()}
+            # no row anywhere still points at a deleted person or test (foreign keys intact)
+            from database import Base, engine
+            from sqlalchemy import text as _t
+            async with engine.connect() as conn:
+                for table in Base.metadata.sorted_tables:
+                    for fk in table.foreign_keys:
+                        tgt = fk.column.table.name
+                        col = fk.parent.name
+                        n = (await conn.execute(_t(
+                            f"SELECT COUNT(*) FROM {table.name} WHERE {col} IS NOT NULL AND {col} NOT IN (SELECT id FROM {tgt})"
+                        ))).scalar()
+                        assert n == 0, f"{table.name}.{col} has {n} dangling row(s)"
 
     run(scenario())
 

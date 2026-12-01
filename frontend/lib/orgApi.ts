@@ -35,7 +35,7 @@ export type Usage = {
   tests_completed_30d: number; awaiting_marking: number; last_active: string | null;
 };
 
-export type PlatformOrg = OrgSettings & Usage & { created_at: string | null };
+export type PlatformOrg = OrgSettings & Usage & { created_at: string | null; is_home: boolean };
 
 export type PlatformSummary = {
   institutes: number; active_institutes: number; paying_institutes: number;
@@ -76,6 +76,9 @@ export const platformAPI = {
     name: string; country: string; plan: string; max_students: number; clear_max_students: boolean;
     library_courses: string[]; is_active: boolean; monthly_fee: number; fee_currency: string; pdf_upload: boolean;
   }>) => api.put<OrgSettings>(`/platform/orgs/${id}`, data),
+  /** Permanent. confirm = the institute's short name. */
+  remove: (id: number, confirm: string) =>
+    api.delete<{ deleted: string; people: number; tests: number }>(`/platform/orgs/${id}`, { params: { confirm } }),
 };
 
 export const PLANS = ["pilot", "starter", "growth", "academy"] as const;

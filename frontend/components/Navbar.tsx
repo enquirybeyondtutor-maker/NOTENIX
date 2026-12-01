@@ -134,7 +134,8 @@ export default function Navbar() {
   }
   if (isAuthed && user?.is_admin) {
     links = [...links, { href: "/admin/requests", label: "Requests", icon: Inbox },
-      { href: "/admin/institutes", label: "Institutes", icon: Building2 }, { href: "/admin", label: "Admin", icon: Shield }];
+      ...(user?.is_super_admin ? [{ href: "/admin/institutes", label: "Institutes", icon: Building2 }] : []),
+      { href: "/admin", label: "Admin", icon: Shield }];
   }
 
   return (

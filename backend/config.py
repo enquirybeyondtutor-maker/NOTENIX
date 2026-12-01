@@ -46,6 +46,9 @@ class Settings(BaseSettings):
 
     # Admin — comma-separated emails auto-treated as admin (for /admin dashboard)
     admin_emails: str = ""
+    # Notenix super-admin(s): the owner account(s) above every institute, Beyond Tutors included.
+    # Only set here (Render env SUPER_ADMIN_EMAILS), never from the app. Comma-separated.
+    super_admin_emails: str = ""
     # Extra inboxes told about every payment to check (alerts only - this does NOT make them admins)
     payment_alert_emails: str = "sinhaaryan1303@gmail.com"
 

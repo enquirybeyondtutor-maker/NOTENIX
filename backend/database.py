@@ -111,7 +111,8 @@ async def bootstrap_admin():
     async with SessionLocal() as db:
         u = (await db.execute(select(User).where(User.email == email))).scalar_one_or_none()
         if not u:
-            u = User(email=email, full_name="Beyond Tutors", password_hash="")
+            supers = {e.strip().lower() for e in (settings.super_admin_emails or "").split(",")}
+            u = User(email=email, full_name="Notenix" if email in supers else "Beyond Tutors", password_hash="")
             db.add(u)
         u.password_hash = hash_password(password)
         u.role, u.is_active, u.is_verified = "admin", True, True

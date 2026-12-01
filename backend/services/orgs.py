@@ -91,3 +91,50 @@ async def seats_left(org: Organisation, db: AsyncSession) -> int | None:
     if org.max_students is None:
         return None
     return max(0, org.max_students - await seat_count(org.id, db))
+
+
+async def delete_institute(org: Organisation, db: AsyncSession) -> dict:
+    """Permanently delete an institute: its people and everything they made or did (tests, sittings,
+    marks, notes, homework, payments, enrolments, practice history), then the institute itself.
+    Rows elsewhere that only *mention* one of its people (e.g. marked_by) are set to NULL.
+    Children go first so the database's foreign keys are never broken. Caller commits."""
+    from sqlalchemy import delete, update, or_
+    from models import (Test, TestAssignment, TestAttempt, TestRequest, Payment, Enrolment, ClassNote,
+                        NoteShare, NotePage, HomeworkSubmission, QuizSession, SatAttempt, SatDrillAnswer,
+                        ExamAttempt, ExamDrillAnswer, ExamGoal, HelpRequest, Referral, HOME_ORG_ID)
+    if org.id == HOME_ORG_ID:
+        raise ValueError("Beyond Tutors can't be deleted.")
+    users = select(User.id).where(User.org_id == org.id)
+    tests = select(Test.id).where(Test.owner_id.in_(users))
+    notes = select(ClassNote.id).where(ClassNote.owner_id.in_(users))
+    assigns = select(TestAssignment.id).where(or_(TestAssignment.test_id.in_(tests), TestAssignment.student_id.in_(users)))
+    requests = select(TestRequest.id).where(TestRequest.student_id.in_(users))
+    people = (await db.execute(select(func.count()).select_from(User).where(User.org_id == org.id))).scalar() or 0
+    n_tests = (await db.execute(select(func.count()).select_from(Test).where(Test.owner_id.in_(users)))).scalar() or 0
+
+    await db.execute(delete(TestAttempt).where(or_(TestAttempt.test_id.in_(tests), TestAttempt.student_id.in_(users),
+                                                    TestAttempt.assignment_id.in_(assigns))))
+    await db.execute(update(TestRequest).where(TestRequest.assignment_id.in_(assigns)).values(assignment_id=None))
+    await db.execute(delete(Enrolment).where(or_(Enrolment.user_id.in_(users), Enrolment.payment_id.in_(
+        select(Payment.id).where(or_(Payment.user_id.in_(users), Payment.request_id.in_(requests)))))))
+    await db.execute(delete(Payment).where(or_(Payment.user_id.in_(users), Payment.request_id.in_(requests))))
+    await db.execute(delete(TestRequest).where(TestRequest.student_id.in_(users)))
+    await db.execute(delete(TestAssignment).where(TestAssignment.id.in_(assigns)))
+    await db.execute(delete(Test).where(Test.owner_id.in_(users)))
+    await db.execute(delete(NoteShare).where(or_(NoteShare.note_id.in_(notes), NoteShare.student_id.in_(users))))
+    await db.execute(delete(NotePage).where(NotePage.note_id.in_(notes)))
+    await db.execute(delete(HomeworkSubmission).where(or_(HomeworkSubmission.note_id.in_(notes),
+                                                          HomeworkSubmission.student_id.in_(users))))
+    await db.execute(delete(ClassNote).where(ClassNote.owner_id.in_(users)))
+    for model in (QuizSession, SatAttempt, SatDrillAnswer, ExamAttempt, ExamDrillAnswer, ExamGoal):
+        await db.execute(delete(model).where(model.user_id.in_(users)))
+    await db.execute(delete(HelpRequest).where(HelpRequest.student_id.in_(users)))
+    # rows outside the institute that only point at one of its people
+    await db.execute(update(Referral).where(Referral.user_id.in_(users)).values(user_id=None))
+    await db.execute(update(TestAttempt).where(TestAttempt.marked_by.in_(users)).values(marked_by=None))
+    await db.execute(update(HomeworkSubmission).where(HomeworkSubmission.marked_by.in_(users)).values(marked_by=None))
+    await db.execute(update(HelpRequest).where(HelpRequest.replied_by.in_(users)).values(replied_by=None))
+    await db.execute(update(Payment).where(Payment.reviewed_by.in_(users)).values(reviewed_by=None))
+    await db.execute(delete(User).where(User.org_id == org.id))
+    await db.delete(org)
+    return {"people": people, "tests": n_tests}

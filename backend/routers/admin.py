@@ -10,7 +10,7 @@ from sqlalchemy import select, func
 from config import settings
 from database import get_db
 from models import User, Test, TestAttempt, QuizSession, TestAssignment, Enrolment, HOME_ORG_ID
-from security import require_admin, is_admin, hash_password
+from security import require_admin, is_admin, is_super_admin, hash_password
 from services import pricing
 from services import courses as course_svc
 
@@ -96,6 +96,7 @@ async def list_users(admin: User = Depends(require_admin), db: AsyncSession = De
     # Beyond Tutors' own accounts only: each institute manages its people on its own console.
     rows = (await db.execute(select(User).where(User.org_id == HOME_ORG_ID)
                              .order_by(User.created_at.desc()))).scalars().all()
+    rows = [u for u in rows if not is_super_admin(u)]   # the Notenix owner isn't a Beyond Tutors account
     by_user: dict[int, list] = {}
     for e in (await db.execute(select(Enrolment).order_by(Enrolment.created_at))).scalars().all():
         by_user.setdefault(e.user_id, []).append(e)
@@ -118,7 +119,7 @@ async def ban_user(user_id: int, admin: User = Depends(require_admin), db: Async
     if user_id == admin.id:
         raise HTTPException(400, "You can't suspend your own account.")
     u = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if not u:
+    if not u or (is_super_admin(u) and not is_super_admin(admin)):   # the Notenix owner is off-limits
         raise HTTPException(404, "User not found")
     if is_admin(u):
         raise HTTPException(400, "You can't suspend another admin.")
@@ -130,7 +131,7 @@ async def ban_user(user_id: int, admin: User = Depends(require_admin), db: Async
 @router.post("/users/{user_id}/unban")
 async def unban_user(user_id: int, admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
     u = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if not u:
+    if not u or (is_super_admin(u) and not is_super_admin(admin)):   # the Notenix owner is off-limits
         raise HTTPException(404, "User not found")
     u.is_active = True
     await db.commit()
@@ -142,7 +143,7 @@ async def set_role(user_id: int, data: RoleIn, admin: User = Depends(require_adm
     if data.role not in ("student", "teacher", "admin"):
         raise HTTPException(400, "Invalid role")
     u = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if not u:
+    if not u or (is_super_admin(u) and not is_super_admin(admin)):   # the Notenix owner is off-limits
         raise HTTPException(404, "User not found")
     u.role = data.role
     await db.commit()
@@ -153,7 +154,7 @@ async def set_role(user_id: int, data: RoleIn, admin: User = Depends(require_adm
 async def set_write_access(user_id: int, data: WriteAccessIn, admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
     """Grant/revoke written-answer practice access for a non-Pro account."""
     u = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if not u:
+    if not u or (is_super_admin(u) and not is_super_admin(admin)):   # the Notenix owner is off-limits
         raise HTTPException(404, "User not found")
     u.can_write = bool(data.enabled)
     await db.commit()
@@ -243,7 +244,7 @@ async def set_normal_prices(data: NormalPricesIn, admin: User = Depends(require_
 @router.post("/users/{user_id}/currency")
 async def set_currency(user_id: int, data: CurrencyIn, admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
     u = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if not u:
+    if not u or (is_super_admin(u) and not is_super_admin(admin)):   # the Notenix owner is off-limits
         raise HTTPException(404, "User not found")
     if data.price_tier is not None and data.price_tier not in ("bt", "normal"):
         raise HTTPException(400, "Price must be bt or normal")
@@ -316,7 +317,7 @@ async def create_user(data: CreateUserIn, admin: User = Depends(require_admin), 
 async def reset_password(user_id: int, admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
     """New random password; signs the user out everywhere."""
     u = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if not u:
+    if not u or (is_super_admin(u) and not is_super_admin(admin)):   # the Notenix owner is off-limits
         raise HTTPException(404, "User not found")
     if is_admin(u) and u.id != admin.id:
         raise HTTPException(400, "You can't reset another admin's password.")
@@ -333,7 +334,7 @@ async def require_activation(user_id: int, admin: User = Depends(require_admin),
     parent goes through activation (email, phone, terms, OTP) on their next sign-in.
     Clears the previously saved parent details."""
     u = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if not u:
+    if not u or (is_super_admin(u) and not is_super_admin(admin)):   # the Notenix owner is off-limits
         raise HTTPException(404, "User not found")
     if (u.role or "student") != "student" or is_admin(u):
         raise HTTPException(400, "Only student accounts need parent activation.")
@@ -352,7 +353,7 @@ async def require_activation(user_id: int, admin: User = Depends(require_admin),
 @router.post("/users/{user_id}/access")
 async def set_access(user_id: int, data: AccessIn, admin: User = Depends(require_admin), db: AsyncSession = Depends(get_db)):
     u = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if not u:
+    if not u or (is_super_admin(u) and not is_super_admin(admin)):   # the Notenix owner is off-limits
         raise HTTPException(404, "User not found")
     _apply_access(u, data.access)
     await db.commit()
@@ -374,7 +375,7 @@ class CourseIn(BaseModel):
 
 async def _student(user_id: int, db: AsyncSession) -> User:
     u = (await db.execute(select(User).where(User.id == user_id))).scalar_one_or_none()
-    if not u:
+    if not u:   # (super-admins are refused just below: not a student)
         raise HTTPException(404, "User not found")
     if (u.role or "student") != "student" or is_admin(u):
         raise HTTPException(400, "Courses are for student accounts.")

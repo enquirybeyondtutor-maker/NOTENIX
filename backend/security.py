@@ -156,10 +156,18 @@ def _admin_emails() -> set[str]:
     return {e.strip().lower() for e in (settings.admin_emails or "").split(",") if e.strip()}
 
 
+def is_super_admin(user: User) -> bool:
+    """The Notenix owner (SUPER_ADMIN_EMAILS): above every institute, Beyond Tutors included.
+    Creates, edits, opens and deletes institutes."""
+    supers = {e.strip().lower() for e in (settings.super_admin_emails or "").split(",") if e.strip()}
+    return bool(user.email) and user.email.lower() in supers
+
+
 def is_admin(user: User) -> bool:
-    """Platform admin: an admin of the home organisation (Beyond Tutors), or in ADMIN_EMAILS.
-    Sees everything. An institute's own admin is NOT this: see is_org_admin."""
-    if user.email.lower() in _admin_emails():
+    """Beyond Tutors admin (an admin of the home organisation, or in ADMIN_EMAILS): runs Beyond
+    Tutors' accounts and Notenix's own products. The super-admin is one too. An institute's own
+    admin is NOT this (see is_org_admin), and this is NOT the super-admin (see is_super_admin)."""
+    if is_super_admin(user) or user.email.lower() in _admin_emails():
         return True
     return getattr(user, "role", None) == "admin" and in_home_org(user)
 
@@ -188,6 +196,12 @@ async def may_manage(user: User, owner_id: int | None, db: AsyncSession) -> bool
         owner = await db.get(User, owner_id)
         return owner is not None and same_org(owner, user)
     return False
+
+
+async def require_super_admin(user: User = Depends(get_current_user)) -> User:
+    if not is_super_admin(user):
+        raise HTTPException(status_code=403, detail="Notenix super-admin access required")
+    return user
 
 
 async def require_org_admin(user: User = Depends(get_current_user)) -> User:

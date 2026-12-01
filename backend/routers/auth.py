@@ -9,7 +9,7 @@ from database import get_db
 from models import User, Organisation
 from security import (
     hash_password, verify_password, password_needs_rehash, create_token, get_current_user, is_admin,
-    can_write_practice, ai_marks_for, access_ended_message, is_org_admin, in_home_org, org_id_of,
+    can_write_practice, ai_marks_for, access_ended_message, is_org_admin, is_super_admin, in_home_org, org_id_of,
 )
 from services.email import (login_domains, generate_otp, send_otp_email, EmailSendError, best_address, student_inbox,
                             is_mailbox, in_background, send_update_email_confirmed)
@@ -110,7 +110,8 @@ def _user_dict(u: User) -> dict:
         "id": u.id, "email": u.email, "full_name": u.full_name,
         "role": role,
         "org_id": org_id_of(u),
-        "is_org_admin": is_org_admin(u),   # runs their institute's console (/institute)
+        "is_org_admin": is_org_admin(u),
+        "is_super_admin": is_super_admin(u),   # Notenix owner: the Institutes page
         "name_change_available_at": _name_change_available_at(u),
         "is_admin": is_admin(u),
         "is_active": getattr(u, "is_active", True),
