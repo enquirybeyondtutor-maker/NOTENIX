@@ -25,7 +25,10 @@ export default function ElevenEnrol() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<{ reference: string; login_id: string; email: string } | null>(null);
-  const country = useCountry();
+  const detected = useCountry();
+  // The parent can say where they'll pay from (e.g. a UK family living in India paying from a UK bank).
+  const [payFrom, setPayFrom] = useState("");
+  const country = payFrom || detected;
   const rates = useRates();
 
   useEffect(() => {
@@ -34,7 +37,7 @@ export default function ElevenEnrol() {
   useEffect(() => {
     if (!info) return;
     const { shown } = pickAccounts(info.accounts, country);
-    if (shown[0]) setForm((f) => ({ ...f, paid_via: f.paid_via || shown[0].label }));
+    if (shown[0]) setForm((f) => ({ ...f, paid_via: shown.some((a) => a.label === f.paid_via) ? f.paid_via : shown[0].label }));
   }, [info, country]);
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
@@ -60,6 +63,16 @@ export default function ElevenEnrol() {
 
   const gbp = `£${info.price.amount}`;
   const { shown, local } = pickAccounts(info.accounts, country);
+  // Countries we have a domestic account for (UK first), plus "somewhere else" (the international GBP account).
+  // An account for "EU" covers every EU/EEA country, so it is offered once as "Europe" (any EU code picks it).
+  const codes = Array.from(new Set(info.accounts.flatMap((a) => (a.countries || []).map((c) => c.toUpperCase()))));
+  const payOptions = codes
+    .map((c) => ({ value: c === "EU" ? "DE" : c,
+                   label: c === "EU" ? "Europe (euro)" : countryName(c).replace(/^the /, "").replace(/^./, (m) => m.toUpperCase()) }))
+    .sort((a, b) => (a.value === "GB" ? -1 : b.value === "GB" ? 1 : a.label.localeCompare(b.label)));
+  const fromValue = !local ? "ZZ"
+    : payOptions.find((o) => o.value === country)?.value
+      ?? payOptions.find((o) => pickAccounts(info.accounts, o.value).shown[0]?.label === shown[0]?.label)?.value ?? "ZZ";
   const price = local ? priceFor(info.price.amount, shown[0], rates) : gbp;
 
   if (done) {
@@ -110,6 +123,15 @@ export default function ElevenEnrol() {
 
         <div className="card space-y-4 p-6">
           <h2 className="flex items-center gap-2 font-semibold text-ink"><Landmark size={16} /> 2. Pay {price}</h2>
+          {payOptions.length > 0 && (
+            <Field label="Which country will you pay from?"
+              hint="Choose where your bank account is, not where you live. Paying from a UK account while living abroad? Choose the UK.">
+              <Select value={fromValue} onChange={(e) => setPayFrom(e.target.value)}>
+                {payOptions.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                <option value="ZZ">Somewhere else (international transfer in GBP)</option>
+              </Select>
+            </Field>
+          )}
           {info.pay_link && <PayLink href={info.pay_link} label={`Pay ${local ? "by card" : `${gbp} now`}`}
             hint={local ? `Card or Apple/Google Pay through Wise. Charged as ${gbp}; your bank converts it.` : undefined} />}
           {info.pay_link && shown.length > 0 && <p className="text-xs font-medium uppercase tracking-wide text-ink-subtle">Or pay by bank transfer</p>}
