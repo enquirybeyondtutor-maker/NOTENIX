@@ -46,8 +46,8 @@ export default function InstitutesPage() {
         subtitle="Every tutoring company running on Notenix: what they pay, how many students they have, and how much they use it." />
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <StatCard label="Monthly revenue" value={moneyLine(summary.monthly_revenue)}
-          hint={`${summary.paying_institutes} paying of ${summary.active_institutes} active`} icon={Wallet} />
+        <StatCard label="Revenue, last 30 days" value={moneyLine(summary.monthly_revenue)}
+          hint={`Fees + money collected · all time collected: ${moneyLine(summary.collected_all)}`} icon={Wallet} />
         <StatCard label="Institutes" value={summary.institutes} hint={`${summary.institutes - summary.active_institutes} paused`} icon={Building2} />
         <StatCard label="Their students" value={summary.students}
           hint={`${summary.active_students_7d} active this week · ${summary.teachers} tutors`} icon={GraduationCap} />
@@ -75,7 +75,7 @@ export default function InstitutesPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-ink-subtle">
-                <tr><th className="px-4 py-2">Institute</th><th className="px-4 py-2">Plan</th><th className="px-4 py-2 text-right">Pays / month</th>
+                <tr><th className="px-4 py-2">Institute</th><th className="px-4 py-2">Plan</th><th className="px-4 py-2 text-right">Fee / month</th><th className="px-4 py-2 text-right">Collected 30d</th>
                   <th className="px-4 py-2 text-right">Students</th><th className="px-4 py-2 text-right">Active 7d</th><th className="px-4 py-2 text-right">Tutors</th>
                   <th className="px-4 py-2 text-right">Tests</th><th className="px-4 py-2 text-right">Done 30d</th><th className="px-4 py-2">Last seen</th><th className="px-4 py-2"></th></tr>
               </thead>
@@ -89,7 +89,9 @@ export default function InstitutesPage() {
                     </td>
                     <td className="px-4 py-2.5"><Badge tone={o.plan === "pilot" ? "warning" : "brand"}>{o.plan || "—"}</Badge>
                       {o.pdf_upload && <Badge tone="neutral" className="ml-1">PDF</Badge>}</td>
-                    <td className="px-4 py-2.5 text-right">{o.monthly_fee ? `${o.fee_currency || "USD"} ${o.monthly_fee}` : "Free"}</td>
+                    <td className="px-4 py-2.5 text-right">{o.monthly_fee ? `${o.fee_currency || "USD"} ${o.monthly_fee}` : "—"}</td>
+                    <td className="px-4 py-2.5 text-right" title={`All time: ${moneyLine(o.collected_all)}`}>
+                      {Object.keys(o.collected_30d).length ? moneyLine(o.collected_30d) : "—"}</td>
                     <td className="px-4 py-2.5 text-right">{o.students}{o.max_students ? <span className="text-ink-subtle"> / {o.max_students}</span> : null}</td>
                     <td className="px-4 py-2.5 text-right">{o.active_students_7d}</td>
                     <td className="px-4 py-2.5 text-right">{o.teachers + o.admins}</td>

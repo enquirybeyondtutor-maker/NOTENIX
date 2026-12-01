@@ -425,24 +425,67 @@ async def _usage(db: AsyncSession) -> dict[int, dict]:
     return out
 
 
+def _add(bucket: dict, cur: str | None, amount) -> None:
+    cur = (cur or "GBP").upper()
+    bucket[cur] = round(bucket.get(cur, 0) + float(amount or 0), 2)
+
+
+async def _earnings(db: AsyncSession) -> dict[int, dict]:
+    """Money Notenix has collected from each institute's people: confirmed payments (subscriptions,
+    courses, test series, unlocks…) and paid CBSE board passes (Notenix's own product, so they
+    count for Beyond Tutors). {org_id: {"30d": {cur: amount}, "all": {cur: amount}}}"""
+    from models import Payment, Referral
+    month = datetime.utcnow() - timedelta(days=30)
+    out: dict[int, dict] = {}
+
+    def row(oid):
+        return out.setdefault(oid, {"30d": {}, "all": {}})
+
+    for oid, cur, amount, when in (await db.execute(
+            select(User.org_id, Payment.currency, Payment.amount, func.coalesce(Payment.reviewed_at, Payment.created_at))
+            .join(User, User.id == Payment.user_id).where(Payment.status == "confirmed"))).all():
+        r = row(oid or HOME_ORG_ID)
+        _add(r["all"], cur, amount)
+        if when and when >= month:
+            _add(r["30d"], cur, amount)
+    for price, when in (await db.execute(select(Referral.price, Referral.paid_at).where(Referral.status == "paid"))).all():
+        r = row(HOME_ORG_ID)
+        _add(r["all"], "INR", price)
+        if when and when >= month:
+            _add(r["30d"], "INR", price)
+    return out
+
+
+def _merge(*buckets: dict) -> dict:
+    total: dict[str, float] = {}
+    for b in buckets:
+        for cur, v in b.items():
+            _add(total, cur, v)
+    return total
+
+
 @router.get("/platform/summary")
 async def platform_summary(admin: User = Depends(require_super_admin), db: AsyncSession = Depends(get_db)):
     """The super-admin view over every institute: how many there are, who is using Notenix,
     and what they pay Notenix each month (per currency)."""
     orgs = (await db.execute(select(Organisation))).scalars().all()   # Beyond Tutors included
     usage = await _usage(db)
-    mrr: dict[str, float] = {}
+    earned = await _earnings(db)
+    fees: dict[str, float] = {}
     for o in orgs:
         if o.is_active and o.monthly_fee:
-            cur = o.fee_currency or "USD"
-            mrr[cur] = round(mrr.get(cur, 0) + o.monthly_fee, 2)
+            _add(fees, o.fee_currency or "USD", o.monthly_fee)
+    collected_30d = _merge(*(earned.get(o.id, {}).get("30d", {}) for o in orgs))
+    collected_all = _merge(*(earned.get(o.id, {}).get("all", {}) for o in orgs))
 
     def total(k):
         return sum(usage.get(o.id, _EMPTY)[k] for o in orgs)
     return {
         "institutes": len(orgs), "active_institutes": sum(1 for o in orgs if o.is_active),
-        "paying_institutes": sum(1 for o in orgs if o.is_active and (o.monthly_fee or 0) > 0),
-        "monthly_revenue": mrr,
+        "paying_institutes": sum(1 for o in orgs if o.is_active and ((o.monthly_fee or 0) > 0 or earned.get(o.id, {}).get("30d"))),
+        # last 30 days: institute fees + everything collected from their people on Notenix
+        "monthly_revenue": _merge(fees, collected_30d),
+        "fees_per_month": fees, "collected_30d": collected_30d, "collected_all": collected_all,
         "students": total("students"), "teachers": total("teachers"),
         "active_students_7d": total("active_students_7d"), "tests": total("tests"),
         "tests_completed_30d": total("tests_completed_30d"), "awaiting_marking": total("awaiting_marking"),
@@ -455,9 +498,12 @@ async def platform_orgs(admin: User = Depends(require_super_admin), db: AsyncSes
     orgs = (await db.execute(select(Organisation).order_by(Organisation.created_at.desc()))).scalars().all()
     orgs.sort(key=lambda o: o.id != HOME_ORG_ID)   # Beyond Tutors first
     usage = await _usage(db)
+    earned = await _earnings(db)
     # is_home: Beyond Tutors itself - managed on /admin, can't be paused or deleted
     return [{**_settings_row(o), "created_at": _iso(o.created_at), "is_home": o.id == HOME_ORG_ID,
-             **usage.get(o.id, _EMPTY)} for o in orgs]
+             **usage.get(o.id, _EMPTY),
+             "collected_30d": earned.get(o.id, {}).get("30d", {}), "collected_all": earned.get(o.id, {}).get("all", {})}
+            for o in orgs]
 
 
 @router.post("/platform/orgs")

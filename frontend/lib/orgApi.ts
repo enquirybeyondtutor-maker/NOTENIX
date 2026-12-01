@@ -35,11 +35,17 @@ export type Usage = {
   tests_completed_30d: number; awaiting_marking: number; last_active: string | null;
 };
 
-export type PlatformOrg = OrgSettings & Usage & { created_at: string | null; is_home: boolean };
+export type PlatformOrg = OrgSettings & Usage & {
+  created_at: string | null; is_home: boolean;
+  /** money collected on Notenix from this institute's people (payments, board passes) */
+  collected_30d: Record<string, number>; collected_all: Record<string, number>;
+};
 
 export type PlatformSummary = {
   institutes: number; active_institutes: number; paying_institutes: number;
+  /** last 30 days: institute fees + money collected from their people */
   monthly_revenue: Record<string, number>;
+  fees_per_month: Record<string, number>; collected_30d: Record<string, number>; collected_all: Record<string, number>;
   students: number; teachers: number; active_students_7d: number; tests: number;
   tests_completed_30d: number; awaiting_marking: number; beyond_tutors: Usage;
 };
