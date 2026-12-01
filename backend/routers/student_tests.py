@@ -128,6 +128,8 @@ async def my_assignments(user: User = Depends(get_current_user), db: AsyncSessio
     """All tests assigned to the current student, with status + score."""
     from services import tmua_series
     await tmua_series.sync_assignments(user, db)   # TMUA Mock Series: Baseline + every opened mock
+    from services import eleven_series
+    await eleven_series.sync_assignments(user, db)   # 11+ Mock Series: every opened mock
     rows = (await db.execute(
         select(TestAssignment, Test, User.full_name)
         .join(Test, Test.id == TestAssignment.test_id)

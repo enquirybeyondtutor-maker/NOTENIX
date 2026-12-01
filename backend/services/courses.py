@@ -98,6 +98,7 @@ _NAMES = {c["key"]: c["name"] for c in catalogue()}
 _NAMES.update({f"{ck}-maths": f"{CURRICULA[ck]} Maths (all)" for ck in MATHS_COURSES})
 # Fixed-term series (not sold through the course catalogue): services/tmua_series.py
 _NAMES["tmua-mocks-jan27"] = "TMUA Mock Series (January 2027)"
+_NAMES["11plus-mocks-2027"] = "11+ Mock Series (2027)"   # services/eleven_series.py
 # GCSE / IGCSE Maths 2027 courses (season or monthly): services/maths_2027.py
 _NAMES["gcse-maths-2027"] = "GCSE Maths 2027 Course"
 _NAMES["igcse-maths-2027"] = "IGCSE Maths 2027 Course"

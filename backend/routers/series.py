@@ -1,6 +1,7 @@
 """Notenix TMUA Mock Series (January 2027): public info, enrol & pay, and the student's series view.
 See services/tmua_series.py for how access and mock release work.
-Also the GCSE / IGCSE Maths 2027 courses (/series/maths27/<gcse|igcse>): services/maths_2027.py."""
+Also the GCSE / IGCSE Maths 2027 courses (/series/maths27/<gcse|igcse>): services/maths_2027.py,
+and the 11+ Mock Series (/series/11plus): services/eleven_series.py."""
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -199,3 +200,80 @@ async def maths27_enrol(slug: str, data: Maths27EnrolIn, db: AsyncSession = Depe
     )
     return {"reference": p.reference, "amount": p.amount, "currency": p.currency, "plan": data.plan,
             "login_id": user.email, "email": user.notify_email or user.email}
+
+
+# ── 11+ Mock Series (2027) ──────────────────────────────────────────────────
+
+@router.get("/11plus")
+async def eleven_info():
+    from routers.payments import payment_accounts
+    from services import eleven_series
+    info = eleven_series.public_info()
+    info["accounts"] = payment_accounts()
+    info["pay_link"] = {199: settings.pay_link_199}.get(info["price"]["amount"], "") or ""
+    return info
+
+
+@router.post("/11plus/enrol")
+async def eleven_enrol(data: EnrolIn, db: AsyncSession = Depends(get_db)):
+    """Enrol & pay in one step. The child's new account stays locked until the payment is confirmed."""
+    from services import eleven_series as s11
+    email = data.email.strip().lower()
+    if "@" not in email or "." not in email.split("@")[-1] or len(data.password) < 8 or not data.full_name.strip():
+        raise HTTPException(400, "Enter the child's name, a valid email and a password of at least 8 characters.")
+    if not (data.payer_name or "").strip():
+        raise HTTPException(400, "Please tell us the name of the person who paid.")
+    now = datetime.utcnow()
+    if now >= s11.ENDS:
+        raise HTTPException(400, f"Enrolment for the {s11.NAME} has closed.")
+    user = (await db.execute(select(User).where(
+        (User.email == email) | (User.notify_email == email)))).scalars().first()
+    if user:
+        if not verify_password(data.password, user.password_hash):
+            raise HTTPException(400, f"That email already has a Notenix account (user ID {user.email}). "
+                                     "Enter that account's password to add the series to it.")
+        if await s11.is_member(user, db):
+            raise HTTPException(400, "You're already enrolled on the 11+ Mock Series. Sign in to see your mocks.")
+        if getattr(user, "access_kind", None) == "free":
+            user.access_kind, user.access_until = "pending", now
+    else:
+        from routers.admin import _free_id
+        login_id = await _free_id(data.full_name, db, domain=settings.ks3_id_domain)   # priya@notenix.com
+        user = User(email=login_id, notify_email=email, full_name=data.full_name.strip()[:120],
+                    password_hash=hash_password(data.password), role="student", is_verified=True)
+        db.add(user)
+        user.access_kind, user.access_until = "pending", now   # locked until the payment is confirmed
+    await db.flush()
+    open_claim = (await db.execute(select(Payment).where(
+        Payment.user_id == user.id, Payment.course == s11.KEY, Payment.status == "claimed"))).scalars().first()
+    if open_claim:
+        raise HTTPException(400, f"We already have your payment (reference {open_claim.reference}) and are checking it.")
+    p_info = s11.price(now)
+    p = Payment(
+        user_id=user.id, purpose="course", course=s11.KEY, reference=f"NX-{s11.REF}{user.id}",
+        amount=p_info["amount"], currency=p_info["currency"],
+        paid_via=(data.paid_via or "")[:80] or None,
+        payer_name=(data.payer_name or "")[:120] or None,
+        payer_note=(data.payer_note or "")[:1000] or None, payer_dob=clean_dob(data.payer_dob), payer_country=clean_country(data.payer_country),
+    )
+    db.add(p)
+    await db.commit()
+    await db.refresh(p)
+    await notify_admins(
+        f"Payment to check: {p.reference} (11+ Mock Series)",
+        f"{user.full_name} (user ID {user.email}, email {user.notify_email or user.email}) enrolled on the "
+        f"{s11.NAME} and says they paid £{p.amount:g} via {p.paid_via or 'bank transfer'}. "
+        f"Payer: {p.payer_name}. Note: {p.payer_note or '-'}",
+        "/admin/requests",
+    )
+    return {"reference": p.reference, "amount": p.amount, "currency": p.currency, "login_id": user.email,
+            "email": user.notify_email or user.email}
+
+
+@router.get("/11plus/mine")
+async def eleven_mine(user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
+    from services import eleven_series as s11
+    member = await s11.is_member(user, db)
+    if member:
+        await s11.sync_assignments(user, db)
+    return {"member": member, **s11.public_info()}
