@@ -25,8 +25,13 @@ def _signin_steps(user) -> list[str]:
 
 
 def _first_steps(user, p) -> list[str]:
-    from services import exams, tmua_series, ks3
+    from services import exams, tmua_series, ks3, eleven_series
     course = getattr(p, "course", None)
+    if course == eleven_series.KEY:
+        return [f"Open {_link('/tests', 'Tests')}: a new mock appears there <b>every 3 days at 8 p.m. UK time</b> (schedule below).",
+                "A mock has four papers: English, Maths, Verbal Reasoning and Non-Verbal Reasoning. Sit each one in a quiet room "
+                "with the timer running, as on the real day.",
+                "When a paper is submitted you see the score, the right answers and an explanation for every question."]
     if course == tmua_series.KEY:
         return [f"Open {_link('/tests', 'Tests')}: the <b>Baseline Mock</b> is waiting there. Take it first, under timed conditions.",
                 "Each mock appears in Tests at <b>10 a.m. UK time</b> on its date (schedule below), with a 24-hour ranked window.",
@@ -61,7 +66,14 @@ def _first_steps(user, p) -> list[str]:
 
 
 def _schedule(p) -> tuple[str, list[tuple[str, str]]]:
-    from services import tmua_series
+    from services import tmua_series, eleven_series
+    if getattr(p, "course", None) == eleven_series.KEY:
+        now = datetime.utcnow()
+        rows = [(f"Mock {n}", escape(f"{at:%a %d %b %Y}, 8 p.m. UK · {level}" + (" (already open)" if at <= now else "")))
+                for n, at, level in eleven_series.MOCKS]
+        rows += [(escape(f"{at:%a %d %b %Y}"), escape(label)) for at, label in eleven_series.DEADLINES]
+        rows.append(("11+ tests", escape(eleven_series.EXAM_WINDOW)))
+        return "Your 11+ Mock Series schedule", rows
     if getattr(p, "course", None) != tmua_series.KEY:
         return "", []
     now = datetime.utcnow()

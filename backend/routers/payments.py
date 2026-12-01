@@ -476,9 +476,11 @@ async def review(payment_id: int, data: ReviewIn, admin: User = Depends(require_
     if data.approve and (p.purpose == "course" or (p.purpose == "revision" and p.course)):
         # One course for a year (renewing early adds the year on to the current end date).
         # A bundle payment switches on every course in the bundle.
-        from services import tmua_series, maths_2027
+        from services import tmua_series, maths_2027, eleven_series
         if p.course == tmua_series.KEY:   # fixed-term series: open until the January 2027 test window ends
             await tmua_series.grant(user, db, payment_id=p.id)
+        elif p.course == eleven_series.KEY:   # 11+ Mock Series: open until the September 2027 tests are over
+            await eleven_series.grant(user, db, payment_id=p.id)
         elif maths_2027.is_key(p.course):   # GCSE/IGCSE Maths 2027: the season, or one more month
             await maths_2027.grant(user, p, db)
         else:
@@ -511,6 +513,10 @@ async def review(payment_id: int, data: ReviewIn, admin: User = Depends(require_
     is_series = p.course == tmua_series.KEY
     if data.approve and is_series:
         await tmua_series.sync_assignments(user, db)
+    from services import eleven_series
+    is_eleven = p.course == eleven_series.KEY
+    if data.approve and is_eleven:
+        await eleven_series.sync_assignments(user, db)
 
     course_label = course_svc.course_name(p.course) if p.course else None
     from services import ks3
@@ -535,6 +541,10 @@ async def review(payment_id: int, data: ReviewIn, admin: User = Depends(require_
         extra = ("Your place on the TMUA Mock Series is confirmed. Sign in at notenix.com: the Baseline Mock is waiting "
                  "in Tests, and each mock appears there at 10 a.m. UK time on its date. Stuck on a topic? Request a topic set "
                  "from Request a test (up to 2 a week).")
+    if is_eleven:
+        extra = ("Your place on the 11+ Mock Series is confirmed. Sign in at notenix.com with your Notenix user ID: "
+                 "a new mock (English, Maths, Verbal and Non-Verbal Reasoning) appears in Tests every 3 days at 8 p.m. UK time, "
+                 "with the answers and explanations as soon as each paper is submitted.")
     from services import maths_2027
     if maths_2027.is_key(p.course):
         period = ("for the next month" if float(p.amount) == maths_2027.MONTH_PRICE
