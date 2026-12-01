@@ -204,12 +204,27 @@ async def maths27_enrol(slug: str, data: Maths27EnrolIn, db: AsyncSession = Depe
 
 # ── 11+ Mock Series (2027) ──────────────────────────────────────────────────
 
+def _india_upi_account() -> list[dict]:
+    """Parents in India pay in rupees by UPI (Google Pay, PhonePe, Paytm…) into the same UPI ID as the
+    CBSE Board Pass, unless PAYMENT_ACCOUNTS already has an INR account. Nothing is shown if no UPI ID is set."""
+    from routers.payments import payment_accounts
+    from routers.partners import _upi_id
+    if any((a.get("currency") or "").upper() == "INR" for a in payment_accounts()):
+        return []
+    upi = _upi_id()
+    if not upi:
+        return []
+    return [{"label": "India: UPI (INR)", "currency": "INR", "countries": ["IN"],
+             "details": {"UPI ID": upi, "Name": settings.cbse_upi_name or "Notenix"},
+             "note": "Pay from any UPI app (Google Pay, PhonePe, Paytm, BHIM). Put the child's name in the payment note."}]
+
+
 @router.get("/11plus")
 async def eleven_info():
     from routers.payments import payment_accounts
     from services import eleven_series
     info = eleven_series.public_info()
-    info["accounts"] = payment_accounts()
+    info["accounts"] = payment_accounts() + _india_upi_account()
     info["pay_link"] = {199: settings.pay_link_199}.get(info["price"]["amount"], "") or ""
     return info
 
