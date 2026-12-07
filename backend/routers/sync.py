@@ -192,14 +192,23 @@ async def assign(data: AssignIn, db: AsyncSession = Depends(get_db)):
 
 @router.get("/students", dependencies=[Depends(require_sync)])
 async def students(db: AsyncSession = Depends(get_db)):
-    """{"Name": "login email"} for active Beyond Tutors students, A-Z (the Shortcut shows the names as a list)."""
+    """{"Name": "login email"} for active students, A-Z (the Shortcut shows the names as a list).
+
+    Beyond Tutors IDs (name@beyondtutors.com) always show. Notenix IDs (name@notenix.com) are also given to
+    paying students, so they show while their access is current; expired free sign-ups stay off the list.
+    """
     from services.email import login_domains
-    domains = login_domains() - {settings.ks3_id_domain.lower()}
-    rows = (await db.execute(select(User.full_name, User.email).where(
+    domains = login_domains()
+    notenix = settings.ks3_id_domain.lower()
+    now = datetime.utcnow()
+    rows = (await db.execute(select(User.full_name, User.email, User.access_until).where(
         User.role == "student", User.is_active == True))).all()  # noqa: E712
     out: dict[str, str] = {}
-    for name, email in sorted(rows, key=lambda r: (r[0] or r[1]).lower()):
-        if email.rsplit("@", 1)[-1].lower() not in domains:
+    for name, email, until in sorted(rows, key=lambda r: (r[0] or r[1]).lower()):
+        domain = email.rsplit("@", 1)[-1].lower()
+        if domain not in domains:
+            continue
+        if domain == notenix and until is not None and until < now:
             continue
         label = (name or "").strip() or email.split("@")[0]
         if label in out:  # two students with the same name
