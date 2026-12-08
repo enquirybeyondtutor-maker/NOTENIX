@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, func, case, and_, or_, not_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import settings
 from database import get_db
 from models import Organisation, User, Test, TestAssignment, TestAttempt, ClassNote, HOME_ORG_ID
 from routers.admin import _new_password, _free_id
@@ -71,6 +72,8 @@ class NewOrgIn(BaseModel):
     monthly_fee: float | None = None   # what they pay Notenix per month
     fee_currency: str = "USD"
     pdf_upload: bool = False           # build tests from a PDF/image (uses AI)
+    kind: str = "institute"            # institute | school (school needs SCHOOLS_ENABLED)
+    curriculum: str | None = None      # schools only: a key of services/orgs.CURRICULA, e.g. "cbse"
     admin_name: str                    # the institute's first admin (usually the owner)
 
 
@@ -85,6 +88,7 @@ class OrgUpdateIn(BaseModel):
     monthly_fee: float | None = None
     fee_currency: str | None = None
     pdf_upload: bool | None = None
+    curriculum: str | None = None      # schools only; "" = general
 
 
 # ── Helpers ──────────────────────────────────────────────────────────────────
@@ -132,7 +136,7 @@ def _user_row(u: User) -> dict:
 
 
 def _settings_row(org: Organisation) -> dict:
-    return {**svc.public_org(org), "country": org.country, "plan": org.plan, "max_students": org.max_students,
+    return {**svc.public_org(org), "kind": org.kind or "institute", "curriculum": org.curriculum, "country": org.country, "plan": org.plan, "max_students": org.max_students,
             "is_active": org.is_active, "monthly_fee": org.monthly_fee, "fee_currency": org.fee_currency,
             "library_courses": [{"key": k, "name": course_svc.course_name(k)} for k in (org.library_courses or [])]}
 
@@ -367,6 +371,15 @@ async def org_tests(admin: User = Depends(require_org_admin), db: AsyncSession =
 
 # ── Platform: the Notenix team creates and manages institutes ────────────────
 
+def _curriculum(value: str | None, kind: str) -> str | None:
+    v = (value or "").strip().lower() or None
+    if v and kind != "school":
+        raise HTTPException(400, "Only schools have a curriculum.")
+    if v and v not in svc.CURRICULA:
+        raise HTTPException(400, f"Curriculum must be one of: {', '.join(svc.CURRICULA)}")
+    return v
+
+
 def _check_courses(keys: list[str]) -> list[str]:
     bad = [k for k in keys if not course_svc.is_course(k)]
     if bad:
@@ -488,7 +501,7 @@ async def _rows(db: AsyncSession) -> list[dict]:
     home = next((o for o in orgs if o.id == HOME_ORG_ID), None)
     notenix = {   # not a separate organisation: Notenix's own direct customers (see BUCKET)
         "id": NOTENIX_ROW, "slug": "notenix", "name": "Notenix (direct)", "logo_url": None, "brand_color": None,
-        "support_email": None, "login_domain": "notenix.com", "pdf_upload": True, "country": None, "plan": None,
+        "support_email": None, "login_domain": "notenix.com", "pdf_upload": True, "is_school": False, "kind": "institute", "country": None, "plan": None,
         "max_students": None, "is_active": True, "monthly_fee": None, "fee_currency": None, "library_courses": [],
         "created_at": _iso(home.created_at) if home else None, "is_home": True, "is_virtual": True,
         **usage.get(NOTENIX_ROW, _EMPTY), **money(NOTENIX_ROW)}
@@ -544,16 +557,24 @@ async def platform_create_org(data: NewOrgIn, admin: User = Depends(require_supe
         raise HTTPException(400, f"Plan must be one of: {', '.join(svc.PLANS)}")
     if data.max_students is not None and data.max_students < 1:
         raise HTTPException(400, "Seat limit must be at least 1 (or leave it empty for no limit).")
+    kind = (data.kind or "institute").strip().lower()
+    if kind not in ("institute", "school"):
+        raise HTTPException(400, "Type must be institute or school.")
+    if kind == "school" and not settings.schools_enabled:
+        raise HTTPException(400, "Notenix for Schools is not switched on yet.")
+    curriculum = _curriculum(data.curriculum, kind)
+    preset = svc.CURRICULA.get(curriculum or "", {})
     domain = svc.login_domain_for(slug)
     if (await db.execute(select(Organisation.id).where(
             (Organisation.slug == slug) | (Organisation.login_domain == domain)))).first():
         raise HTTPException(400, f"An institute called '{slug}' already exists.")
-    org = Organisation(slug=slug, name=name, login_domain=domain, country=(data.country or "").strip()[:60] or None,
+    org = Organisation(slug=slug, name=name, login_domain=domain,
+                       country=(data.country or "").strip()[:60] or preset.get("country"),
                        plan=data.plan, max_students=data.max_students,
-                       library_courses=_check_courses(data.library_courses),
+                       library_courses=_check_courses(data.library_courses or preset.get("courses", [])),
                        support_email=_clean_email(data.support_email, "Support email"), is_active=True,
                        monthly_fee=_fee(data.monthly_fee), fee_currency=_currency(data.fee_currency),
-                       pdf_upload=data.pdf_upload)
+                       pdf_upload=data.pdf_upload, kind=kind, curriculum=curriculum)
     db.add(org)
     await db.flush()
     try:
@@ -597,6 +618,8 @@ async def platform_update_org(org_id: int, data: OrgUpdateIn, admin: User = Depe
         org.fee_currency = _currency(data.fee_currency)
     if data.pdf_upload is not None:
         org.pdf_upload = data.pdf_upload
+    if data.curriculum is not None:
+        org.curriculum = _curriculum(data.curriculum, org.kind or "institute")
     await db.commit()
     return _settings_row(org)
 

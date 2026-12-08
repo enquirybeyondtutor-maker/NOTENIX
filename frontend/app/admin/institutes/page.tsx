@@ -88,7 +88,8 @@ export default function InstitutesPage() {
                       <div className="text-xs text-ink-subtle">{o.slug}{o.country ? ` · ${o.country}` : ""}</div>
                     </td>
                     <td className="px-4 py-2.5"><Badge tone={o.plan === "pilot" ? "warning" : "brand"}>{o.plan || "—"}</Badge>
-                      {o.pdf_upload && <Badge tone="neutral" className="ml-1">PDF</Badge>}</td>
+                      {o.pdf_upload && <Badge tone="neutral" className="ml-1">PDF</Badge>}
+                      {o.kind === "school" && <Badge tone="success" className="ml-1">School{o.curriculum === "cbse" ? " · CBSE" : ""}</Badge>}</td>
                     <td className="px-4 py-2.5 text-right">{o.monthly_fee ? `${o.fee_currency || "USD"} ${o.monthly_fee}` : "—"}</td>
                     <td className="px-4 py-2.5 text-right" title={`All time: ${moneyLine(o.collected_all)}`}>
                       {Object.keys(o.collected_30d).length ? moneyLine(o.collected_30d) : "—"}</td>
@@ -139,7 +140,7 @@ function CourseList({ catalogue, value, onChange }: { catalogue: Course[]; value
 
 function CreateOrg({ catalogue, onCreated }: { catalogue: Course[]; onCreated: (c: { name: string; login: string; password: string }) => void }) {
   const [f, setF] = useState({ name: "", slug: "", country: "", plan: "pilot", max_students: "", monthly_fee: "", fee_currency: "USD",
-    support_email: "", admin_name: "" });
+    support_email: "", admin_name: "", kind: "institute", curriculum: "" });
   const [courses, setCourses] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -159,7 +160,8 @@ function CreateOrg({ catalogue, onCreated }: { catalogue: Course[]; onCreated: (
         name: f.name, slug: f.slug, country: f.country || undefined, plan: f.plan,
         max_students: f.max_students ? Number(f.max_students) : null, library_courses: courses,
         support_email: f.support_email || undefined, monthly_fee: f.monthly_fee ? Number(f.monthly_fee) : null,
-        fee_currency: f.fee_currency, admin_name: f.admin_name,
+        fee_currency: f.fee_currency, admin_name: f.admin_name, kind: f.kind as "institute" | "school",
+        curriculum: f.kind === "school" ? f.curriculum || undefined : undefined,
       });
       onCreated({ name: data.org.name, login: data.admin.login, password: data.password });
       setF({ ...f, name: "", slug: "", country: "", max_students: "", monthly_fee: "", support_email: "", admin_name: "" });
@@ -185,6 +187,17 @@ function CreateOrg({ catalogue, onCreated }: { catalogue: Course[]; onCreated: (
         <input className={field} value={f.admin_name} onChange={set("admin_name")} placeholder="Their admin's full name" required />
         <input className={field} value={f.country} onChange={set("country")} placeholder="Country" />
         <input className={field} type="email" value={f.support_email} onChange={set("support_email")} placeholder="Their support email" />
+        <select className={field} value={f.kind} onChange={set("kind")} title="School = classes and year groups (Notenix for Schools)">
+          <option value="institute">Tutoring institute</option>
+          <option value="school">School (classes &amp; year groups)</option>
+        </select>
+        {f.kind === "school" && (
+          <select className={field} value={f.curriculum} onChange={set("curriculum")}
+            title="CBSE: Indian wording (Class 10, Section 10-A), India and the CBSE courses unless you pick courses below">
+            <option value="">Curriculum: general / international</option>
+            <option value="cbse">Curriculum: CBSE (India)</option>
+          </select>
+        )}
         <select className={field} value={f.plan} onChange={set("plan")}>{PLANS.map((p) => <option key={p} value={p}>{p}</option>)}</select>
         <input className={field} type="number" min={1} value={f.max_students} onChange={set("max_students")} placeholder="Student seats (blank = no limit)" />
         <div className="flex gap-2">

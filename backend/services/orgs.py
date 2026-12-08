@@ -10,6 +10,7 @@ import re
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from config import settings
 from models import Organisation, User
 
 ID_SUFFIX = "notenix.com"
@@ -22,6 +23,13 @@ LOGO_TYPES = {"image/png", "image/jpeg", "image/webp"}
 MAX_LOGO_CHARS = 400_000   # data URI, ~290 KB image
 HEX_COLOR = re.compile(r"^#[0-9a-fA-F]{6}$")
 PLANS = ("pilot", "starter", "growth", "academy")
+
+# Notenix for Schools curricula. A school on one gets its library courses (when none are picked) and
+# its country by default; the app uses its wording (CBSE: "Class 10", sections "10-A").
+CURRICULA = {
+    "cbse": {"label": "CBSE (India)", "country": "India",
+             "courses": ["cbse-maths", "cbse-science", "cbse-physics", "cbse-chemistry", "cbse-biology"]},
+}
 
 
 def login_domain_for(slug: str) -> str:
@@ -78,7 +86,14 @@ def public_org(org: Organisation | None) -> dict | None:
         "support_email": org.support_email,
         "login_domain": org.login_domain,
         "pdf_upload": bool(org.pdf_upload),   # tutors may build tests from a PDF/image
+        "is_school": is_school(org),           # shows the Classes pages
+        "curriculum": org.curriculum if is_school(org) else None,   # "cbse" -> Indian wording
     }
+
+
+def is_school(org: Organisation | None) -> bool:
+    """A school using Notenix for Schools. Always False while SCHOOLS_ENABLED is off."""
+    return bool(org) and settings.schools_enabled and (org.kind or "institute") == "school"
 
 
 async def seat_count(org_id: int, db: AsyncSession) -> int:

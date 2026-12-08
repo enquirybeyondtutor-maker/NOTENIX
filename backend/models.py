@@ -33,6 +33,37 @@ class Organisation(Base):
     monthly_fee: Mapped[float | None] = mapped_column(Float, nullable=True)
     fee_currency: Mapped[str | None] = mapped_column(String(3), nullable=True)   # USD, GBP, AED…
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default="1")  # False = suspended
+    # "institute" (a tutoring company) or "school" (classes + year groups; routers/school.py).
+    kind: Mapped[str] = mapped_column(String(20), default="institute", server_default="institute")
+    # A school's curriculum (services/orgs.CURRICULA), e.g. "cbse": its wording (Class / Section) and
+    # default library courses. NULL = general (Year groups and classes).
+    curriculum: Mapped[str | None] = mapped_column(String(20), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class SchoolClass(Base):
+    """A teaching group in a school, e.g. "10B Physics" in "Year 10". Its teachers see its students'
+    work and can hand a test to the whole class at once (routers/school.py)."""
+    __tablename__ = "school_classes"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    org_id: Mapped[int] = mapped_column(ForeignKey("organisations.id"), index=True)
+    name: Mapped[str] = mapped_column(String(80))                                  # "10B Physics"
+    year_group: Mapped[str | None] = mapped_column(String(30), nullable=True)      # "Year 10", "Grade 9"
+    subject: Mapped[str | None] = mapped_column(String(80), nullable=True)
+    is_archived: Mapped[bool] = mapped_column(Boolean, default=False, server_default="0")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class ClassMember(Base):
+    """Someone in a class: a student, or one of its teachers (from the person's own role)."""
+    __tablename__ = "class_members"
+    __table_args__ = (UniqueConstraint("class_id", "user_id", name="uq_class_member"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    class_id: Mapped[int] = mapped_column(ForeignKey("school_classes.id"), index=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"), index=True)
+    role: Mapped[str] = mapped_column(String(20), default="student")              # student | teacher
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 

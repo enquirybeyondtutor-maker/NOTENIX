@@ -2,7 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, useEffect, useRef } from "react";
-import { ChevronDown, Menu, X, LayoutDashboard, ClipboardList, LineChart, Users, FilePlus2, LogOut, Trophy, Shield, PenLine, CheckSquare, BookOpen, NotebookText, UserCog, FileBarChart, Inbox, LifeBuoy, GraduationCap, Building2, type LucideIcon } from "lucide-react";
+import { ChevronDown, Menu, X, LayoutDashboard, ClipboardList, LineChart, Users, FilePlus2, LogOut, Trophy, Shield, PenLine, CheckSquare, BookOpen, NotebookText, UserCog, FileBarChart, Inbox, LifeBuoy, GraduationCap, Building2, School, type LucideIcon } from "lucide-react";
 import { getUser, logout, authAPI } from "@/lib/api";
 import { Logo } from "./ui/Logo";
 import { Button } from "./ui/Button";
@@ -128,6 +128,10 @@ export default function Navbar() {
   }
   if (isAuthed && isTeacher && !org) {
     links = [...links, { href: "/teacher/help", label: "Help", icon: LifeBuoy }];
+  }
+  // Notenix for Schools: teachers and admins of a school get their classes.
+  if (isAuthed && isTeacher && org?.is_school) {
+    links = [...links, { href: "/school", label: org.curriculum === "cbse" ? "Sections" : "Classes", icon: School }];
   }
   if (isAuthed && org && user?.is_org_admin) {
     links = [...links, { href: "/institute", label: "Institute", icon: Building2 }];

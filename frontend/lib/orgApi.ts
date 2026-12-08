@@ -17,6 +17,11 @@ export type OrgSettings = {
   max_students: number | null; is_active: boolean; monthly_fee: number | null; fee_currency: string | null;
   library_courses: { key: string; name: string }[];
   pdf_upload: boolean;
+  /** Notenix for Schools: "school" has classes and year groups (when switched on) */
+  kind?: "institute" | "school";
+  is_school?: boolean;
+  /** schools: "cbse" (India) or null (general) */
+  curriculum?: string | null;
 };
 
 export type OrgOverview = {
@@ -79,10 +84,12 @@ export const platformAPI = {
   create: (data: {
     name: string; slug: string; country?: string; plan: string; max_students?: number | null;
     library_courses: string[]; support_email?: string; monthly_fee?: number | null; fee_currency?: string; admin_name: string;
+    kind?: "institute" | "school"; curriculum?: string;
   }) => api.post<{ org: OrgSettings; admin: OrgUser; password: string }>("/platform/orgs", data),
   update: (id: number, data: Partial<{
     name: string; country: string; plan: string; max_students: number; clear_max_students: boolean;
     library_courses: string[]; is_active: boolean; monthly_fee: number; fee_currency: string; pdf_upload: boolean;
+    curriculum: string;
   }>) => api.put<OrgSettings>(`/platform/orgs/${id}`, data),
   /** Permanent. confirm = the institute's short name. */
   remove: (id: number, confirm: string) =>

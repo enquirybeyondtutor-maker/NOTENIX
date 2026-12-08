@@ -21,7 +21,7 @@ api.interceptors.response.use(
       // (request a test, KS3, guides, Ask a Tutor, home) the visitor simply stays, signed out.
       const path = window.location.pathname;
       const PRIVATE = ["/dashboard", "/tests", "/homework", "/teacher", "/admin", "/quiz", "/progress", "/practice",
-        "/marking", "/settings", "/requests", "/pay", "/leaderboard", "/notes", "/help", "/board-prep"];
+        "/marking", "/settings", "/requests", "/pay", "/leaderboard", "/notes", "/help", "/board-prep", "/school"];
       if (!path.startsWith("/login") && PRIVATE.some((p) => path === p || path.startsWith(p + "/"))) {
         window.location.href = `/login?returnTo=${encodeURIComponent(path + window.location.search)}`;
       }

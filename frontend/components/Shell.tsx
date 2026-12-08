@@ -4,6 +4,7 @@ import NotifyEmailPrompt from "@/components/NotifyEmailPrompt";
 import { usePathname } from "next/navigation";
 import Navbar from "./Navbar";
 import Footer from "./Footer";
+import { SchoolsHeader, SchoolsFooter } from "./SchoolsSite";
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "/";
@@ -36,14 +37,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     pathname.startsWith("/pay") ||
     pathname.startsWith("/leaderboard") ||
     pathname.startsWith("/notes") ||
-    pathname.startsWith("/institute");
+    pathname.startsWith("/institute") ||
+    pathname === "/school" || pathname.startsWith("/school/");
 
   return (
     <>
-      <Navbar />
+      {/* On schools.notenix.com public pages wear the schools header and footer instead. */}
+      <div className={isAppSurface ? undefined : "main-site-only"}><Navbar /></div>
+      {!isAuthPage && !isAppSurface && <SchoolsHeader />}
       <main className={isAuthPage ? "min-h-screen" : "min-h-screen pt-16 print:min-h-0 print:pt-0"}>{children}</main>
       {(isAppSurface || pathname.startsWith("/notes") || pathname.startsWith("/help")) && <NotifyEmailPrompt />}
-      {!isAuthPage && !isAppSurface && <Footer />}
+      {!isAuthPage && !isAppSurface && <div className="main-site-only"><Footer /></div>}
+      {!isAuthPage && !isAppSurface && <SchoolsFooter />}
     </>
   );
 }
