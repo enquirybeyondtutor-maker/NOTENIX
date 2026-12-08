@@ -38,6 +38,12 @@ class Settings(BaseSettings):
     pay_link_199: str = ""   # Wise card link, GBP 199 (11+ Mock Series); empty = bank transfer only
     pay_link_349: str = "https://wise.com/pay/r/pmJ_vlY6iKl8a8k"   # Wise card link, GBP 349 (all four GCSEs)
 
+    # Sign-in protection (services/login_guard.py): this many wrong passwords for one login ID
+    # within the window locks that ID for LOGIN_LOCK_MINUTES.
+    login_max_failures: int = 8
+    login_window_minutes: int = 15
+    login_lock_minutes: int = 15
+
     # Freemium limits
     free_quiz_limit: int = 3
 

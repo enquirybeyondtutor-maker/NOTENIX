@@ -14,6 +14,7 @@ from security import (
 from services.email import (login_domains, generate_otp, send_otp_email, EmailSendError, best_address, student_inbox,
                             is_mailbox, in_background, send_update_email_confirmed)
 from config import settings
+from services import login_guard
 
 CLOSED_MSG = "Notenix accounts are issued by your tutoring centre. Please ask your tutor for your user ID."
 
@@ -293,6 +294,7 @@ async def reset_password(data: ResetPasswordIn, db: AsyncSession = Depends(get_d
         raise HTTPException(400, "Incorrect code. Please try again.")
 
     user.password_hash = hash_password(data.new_password)
+    login_guard.clear(user.email)
     user.otp_hash = None
     user.otp_expires_at = None
     user.otp_attempts = 0
@@ -305,9 +307,14 @@ async def reset_password(data: ResetPasswordIn, db: AsyncSession = Depends(get_d
 
 @router.post("/login")
 async def login(form: OAuth2PasswordRequestForm = Depends(), db: AsyncSession = Depends(get_db)):
+    locked = login_guard.seconds_locked(form.username)
+    if locked:
+        raise HTTPException(429, login_guard.locked_message(locked), headers={"Retry-After": str(locked)})
     user = (await db.execute(select(User).where(User.email == form.username.lower()))).scalar_one_or_none()
     if not user or not verify_password(form.password, user.password_hash):
+        login_guard.record_failure(form.username)
         raise HTTPException(401, "Incorrect user ID or password")
+    login_guard.record_success(form.username)
     if getattr(user, "is_active", True) is False:
         raise HTTPException(403, "Your account has been suspended. Please contact support.")
     if getattr(user, "is_verified", True) is False:
@@ -438,6 +445,7 @@ async def activation_verify(data: ActivationVerifyIn, user: User = Depends(get_c
         await db.commit()
         raise HTTPException(400, "That code isn't right. Please check the email and try again.")
     user.password_hash = hash_password(data.new_password)
+    login_guard.clear(user.email)
     user.needs_activation = False
     user.activated_at = datetime.utcnow()
     user.otp_hash, user.otp_expires_at, user.otp_attempts = None, None, 0
