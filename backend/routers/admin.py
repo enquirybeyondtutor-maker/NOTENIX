@@ -12,6 +12,7 @@ from database import get_db
 from models import User, Test, TestAttempt, QuizSession, TestAssignment, Enrolment, HOME_ORG_ID
 from security import require_admin, is_admin, is_super_admin, hash_password
 from services import pricing
+from services import login_guard
 from services import courses as course_svc
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -323,6 +324,7 @@ async def reset_password(user_id: int, admin: User = Depends(require_admin), db:
         raise HTTPException(400, "You can't reset another admin's password.")
     password = _new_password()
     u.password_hash = hash_password(password)
+    login_guard.clear(u.email)
     u.token_version = (u.token_version or 0) + 1
     await db.commit()
     return {"id": u.id, "email": u.email, "password": password}
@@ -340,6 +342,7 @@ async def require_activation(user_id: int, admin: User = Depends(require_admin),
         raise HTTPException(400, "Only student accounts need parent activation.")
     password = _new_password()
     u.password_hash = hash_password(password)
+    login_guard.clear(u.email)
     u.needs_activation = True
     u.parent_email = u.parent_phone = None
     u.activated_at = u.terms_accepted_at = None

@@ -23,6 +23,7 @@ from routers.admin import _new_password, _free_id
 from security import require_org_admin, require_super_admin, hash_password, org_id_of, in_home_org, is_super_admin
 from services import courses as course_svc
 from services import orgs as svc
+from services import login_guard
 from services.email import is_mailbox
 
 router = APIRouter(tags=["institutes"])
@@ -305,6 +306,7 @@ async def org_reset_password(user_id: int, admin: User = Depends(require_org_adm
     u = await _org_user(org, user_id, db)
     password = _new_password()
     u.password_hash = hash_password(password)
+    login_guard.clear(u.email)
     u.token_version = (u.token_version or 0) + 1   # signs them out everywhere
     await db.commit()
     return {"user": _user_row(u), "password": password}
