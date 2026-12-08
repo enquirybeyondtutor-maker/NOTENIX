@@ -70,7 +70,7 @@ export default function StudentDashboard() {
       <section className="mt-8">
         <div className="mb-3 flex items-center justify-between">
           <h2 className="flex items-center gap-2 text-sm font-semibold uppercase tracking-wide text-ink-subtle">
-            From your tutor {todo.length > 0 && `· ${todo.length} to do`}
+            From your {user?.org?.is_school ? "teacher" : "tutor"} {todo.length > 0 && `· ${todo.length} to do`}
             {newCount > 0 && <span className="rounded-full bg-brand-600 px-2 py-0.5 text-[11px] font-semibold normal-case tracking-normal text-white">{newCount} new</span>}
           </h2>
           <div className="flex gap-4 text-sm font-medium">

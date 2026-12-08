@@ -139,7 +139,9 @@ async def migrate_orgs():
                     "SELECT setval(pg_get_serial_sequence('organisations', 'id'), "
                     "GREATEST((SELECT MAX(id) FROM organisations), 1))"))
         org_cols = [("monthly_fee", "DOUBLE PRECISION", "FLOAT"), ("fee_currency", "VARCHAR(3)", "VARCHAR(3)"),
-                    ("pdf_upload", "BOOLEAN DEFAULT FALSE", "BOOLEAN DEFAULT 0")]
+                    ("pdf_upload", "BOOLEAN DEFAULT FALSE", "BOOLEAN DEFAULT 0"),
+                    ("kind", "VARCHAR(20) DEFAULT 'institute'", "VARCHAR(20) DEFAULT 'institute'"),
+                    ("curriculum", "VARCHAR(20)", "VARCHAR(20)")]
         if engine.dialect.name == "postgresql":
             await conn.execute(text(
                 "ALTER TABLE users ADD COLUMN IF NOT EXISTS org_id INTEGER DEFAULT 1 REFERENCES organisations(id)"))

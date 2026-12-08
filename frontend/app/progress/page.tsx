@@ -27,7 +27,7 @@ export default function Progress() {
         <EmptyState
           icon={Brain}
           title="No practice yet"
-          desc="Work through a course drill or a test from your tutor to start tracking your progress."
+          desc="Work through a course drill or a test you have been set to start tracking your progress."
           action={<Button href="/courses"><Brain size={16} /> Open my courses</Button>}
         />
       ) : (

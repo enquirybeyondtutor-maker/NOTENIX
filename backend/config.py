@@ -56,6 +56,10 @@ class Settings(BaseSettings):
     # Notenix super-admin(s): the owner account(s) above every institute, Beyond Tutors included.
     # Only set here (Render env SUPER_ADMIN_EMAILS), never from the app. Comma-separated.
     super_admin_emails: str = ""
+    # Notenix for Schools (routers/school.py): classes, year groups, whole-class assigning and class
+    # results. Off until we have checked it: while off, /school/* answers 404, no school can be
+    # created and nobody sees a "Classes" link. Turn on with SCHOOLS_ENABLED=true.
+    schools_enabled: bool = False
     # Extra inboxes told about every payment to check (alerts only - this does NOT make them admins)
     payment_alert_emails: str = "sinhaaryan1303@gmail.com"
 

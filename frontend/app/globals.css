@@ -138,3 +138,9 @@ h1, h2, h3, h4 { letter-spacing: -0.022em; font-weight: 700; }
 @media (prefers-reduced-motion: reduce) {
   .nx-loader, .nx-loader path { animation: none; stroke-dashoffset: 0; fill-opacity: 1; }
 }
+
+/* Notenix for Schools (schools.notenix.com): app/layout.tsx sets html[data-site="schools"] before
+   the first paint. Normal Notenix chrome is hidden there and the schools chrome shown instead. */
+.schools-site-only { display: none; }
+html[data-site="schools"] .schools-site-only { display: block; }
+html[data-site="schools"] .main-site-only { display: none !important; }

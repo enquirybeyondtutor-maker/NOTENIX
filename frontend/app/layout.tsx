@@ -5,6 +5,7 @@ import Analytics from "@/components/Analytics";
 import Shell from "@/components/Shell";
 import CookieConsent from "@/components/CookieConsent";
 import { SITE } from "@/lib/site";
+import { SCHOOLS_SITE_SCRIPT } from "@/lib/schoolsSite";
 
 const inter = Inter({ subsets: ["latin"], display: "swap", variable: "--font-inter" });
 
@@ -97,8 +98,12 @@ const jsonLd = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-GB" className={inter.variable}>
+    // suppressHydrationWarning: the script below may add data-site before React hydrates.
+    <html lang="en-GB" className={inter.variable} suppressHydrationWarning>
       <head>
+        {/* schools.notenix.com is Notenix for Schools: mark it before the first paint so only the
+            schools header and footer ever show there (globals.css .main-site-only / .schools-site-only). */}
+        <script dangerouslySetInnerHTML={{ __html: SCHOOLS_SITE_SCRIPT }} />
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       </head>
       <body className="min-h-screen bg-canvas text-ink antialiased">
