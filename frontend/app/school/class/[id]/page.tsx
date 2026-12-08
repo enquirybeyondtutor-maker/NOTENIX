@@ -74,7 +74,7 @@ export default function ClassPage() {
 
       {!k.is_archived && <AssignWork classId={k.id} isAdmin={k.is_admin} groupName={T.group.toLowerCase()} onDone={load} />}
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-3">
+      <div className="mt-8 grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
           <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-ink-subtle">Students</h2>
           {k.roster.length === 0 ? (

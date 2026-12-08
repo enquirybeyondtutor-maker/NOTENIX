@@ -131,7 +131,7 @@ export default function SchoolPage() {
       )}
 
       {isAdmin && (
-        <div className="mt-10 grid gap-6 lg:grid-cols-2">
+        <div className="mt-10 grid grid-cols-1 gap-6 lg:grid-cols-2">
           <NewClass T={T} onCreated={load} />
           <ImportPeople T={T} onDone={load} />
         </div>

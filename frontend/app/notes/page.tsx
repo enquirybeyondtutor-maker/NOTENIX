@@ -34,7 +34,7 @@ export default function NotesPage() {
         </Link>
       )}
       {classNotes.length === 0 ? (
-        <EmptyState icon={NotebookText} title="No notes yet" desc="When your tutor shares class notes, they will appear here." />
+        <EmptyState icon={NotebookText} title="No notes yet" desc="When class notes are shared with you, they will appear here." />
       ) : (
         <div className="space-y-3">{classNotes.map((n) => <NoteViewer key={n.id} note={n} defaultOpen={hash === `#note-${n.id}`} />)}</div>
       )}

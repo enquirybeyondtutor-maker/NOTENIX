@@ -126,6 +126,10 @@ export default function Navbar() {
   if (org) {
     links = links.filter((l) => l.href !== "/requests");
   }
+  // Schools: the Notenix-wide leaderboard isn't part of a school (schools.notenix.com blocks it).
+  if (org?.is_school) {
+    links = links.filter((l) => l.href !== "/leaderboard");
+  }
   if (isAuthed && isTeacher && !org) {
     links = [...links, { href: "/teacher/help", label: "Help", icon: LifeBuoy }];
   }
