@@ -92,6 +92,10 @@ class OrgUpdateIn(BaseModel):
     curriculum: str | None = None      # schools only; "" = general
 
 
+class OrgRenameIn(BaseModel):
+    slug: str
+
+
 # ── Helpers ──────────────────────────────────────────────────────────────────
 
 def _bad(e: ValueError):
@@ -624,6 +628,43 @@ async def platform_update_org(org_id: int, data: OrgUpdateIn, admin: User = Depe
         org.curriculum = _curriculum(data.curriculum, org.kind or "institute")
     await db.commit()
     return _settings_row(org)
+
+
+@router.post("/platform/orgs/{org_id}/rename")
+async def platform_rename_org(org_id: int, data: OrgRenameIn, admin: User = Depends(require_super_admin),
+                              db: AsyncSession = Depends(get_db)):
+    """Change an institute's address (<slug>.notenix.com) and every login ID with it:
+    name@old.notenix.com becomes name@new.notenix.com. Passwords and open sessions (tokens carry
+    the user id) are untouched. All or nothing: any clash and nothing changes."""
+    org = await db.get(Organisation, org_id)
+    if not org:
+        raise HTTPException(404, "Institute not found")
+    if org.id == HOME_ORG_ID:
+        raise HTTPException(400, "Beyond Tutors' address can't be changed.")
+    try:
+        slug = svc.check_slug(data.slug)
+    except ValueError as e:
+        _bad(e)
+    if slug == org.slug:
+        raise HTTPException(400, f"{org.name} is already on {slug}.notenix.com.")
+    domain = svc.login_domain_for(slug)
+    if (await db.execute(select(Organisation.id).where(
+            ((Organisation.slug == slug) | (Organisation.login_domain == domain)) & (Organisation.id != org.id)))).first():
+        raise HTTPException(400, f"'{slug}' is already used by another institute.")
+
+    old_slug, old_suffix = org.slug, "@" + org.login_domain.lower()
+    people = (await db.execute(select(User).where(User.org_id == org.id))).scalars().all()
+    moves = {u.id: u.email[: -len(old_suffix)] + "@" + domain
+             for u in people if u.email.lower().endswith(old_suffix)}
+    if moves and (await db.execute(select(User.email).where(
+            func.lower(User.email).in_([e.lower() for e in moves.values()]), User.org_id != org.id))).first():
+        raise HTTPException(400, f"Some login IDs on {domain} are already taken. Nothing was changed.")
+    for u in people:
+        if u.id in moves:
+            u.email = moves[u.id]
+    org.slug, org.login_domain = slug, domain
+    await db.commit()
+    return {"org": _settings_row(org), "old_slug": old_slug, "renamed": len(moves)}
 
 
 @router.delete("/platform/orgs/{org_id}")

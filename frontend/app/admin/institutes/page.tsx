@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Building2, GraduationCap, Wallet, CheckSquare, Plus, KeyRound, Copy, Pause, Play, ExternalLink, Trash2 } from "lucide-react";
+import { Building2, GraduationCap, Wallet, CheckSquare, Plus, KeyRound, Copy, Pause, Play, ExternalLink, Trash2, Link2 } from "lucide-react";
 import { getUser } from "@/lib/api";
 import { coursesAPI, type Course } from "@/lib/coursesApi";
 import { platformAPI, moneyLine, PLANS, type PlatformOrg, type PlatformSummary } from "@/lib/orgApi";
@@ -114,6 +114,7 @@ export default function InstitutesPage() {
       </div>
 
       {editing && <EditOrg org={editing} catalogue={catalogue} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
+      {editing && !editing.is_home && <RenameOrg org={editing} onRenamed={() => { setEditing(null); load(); }} />}
       {editing && !editing.is_home && <DeleteOrg org={editing} onDeleted={() => { setEditing(null); load(); }} />}
       <CreateOrg catalogue={catalogue} onCreated={(c) => { setCreated(c); load(); }} />
     </PageContainer>
@@ -276,6 +277,53 @@ function EditOrg({ org, catalogue, onClose, onSaved }: { org: PlatformOrg; catal
         )}
       </div>
       <p className="mt-2 text-xs text-ink-subtle">Pausing signs everyone at the institute out and stops them signing in. Nothing is deleted.</p>
+    </div>
+  );
+}
+
+/** Move an institute to a new address. Every login ID moves with it (name@new.notenix.com). */
+function RenameOrg({ org, onRenamed }: { org: PlatformOrg; onRenamed: () => void }) {
+  const [slug, setSlug] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<{ from: string; to: string; renamed: number } | null>(null);
+  const next = slug.trim().toLowerCase();
+  const go = async () => {
+    if (!confirm(`Move ${org.name} to ${next}.notenix.com? Every login ID changes to name@${next}.notenix.com.`)) return;
+    setBusy(true); setError("");
+    try {
+      const r = await platformAPI.rename(org.id, next);
+      setDone({ from: r.data.old_slug, to: r.data.org.slug, renamed: r.data.renamed });
+    } catch (e) {
+      setError(err(e, "Couldn't change the address."));
+    } finally {
+      setBusy(false);
+    }
+  };
+  if (done) return (
+    <div className="card mt-4 p-6">
+      <h2 className="flex items-center gap-2 font-semibold text-ink"><Link2 size={17} /> Moved to {done.to}.notenix.com</h2>
+      <p className="mt-1 text-sm text-ink-muted">
+        {done.renamed} login ID{done.renamed === 1 ? "" : "s"} now end in @{done.to}.notenix.com (same passwords).
+        Next: in Cloudflare add a CNAME <b>{done.to}</b> → cname.vercel-dns.com (DNS only), add {done.to}.notenix.com in Vercel,
+        and set {done.from}.notenix.com in Vercel to redirect to it.
+      </p>
+      <Button className="mt-3" variant="secondary" onClick={onRenamed}>Done</Button>
+    </div>
+  );
+  return (
+    <div className="card mt-4 p-6">
+      <h2 className="flex items-center gap-2 font-semibold text-ink"><Link2 size={17} /> Change address</h2>
+      <p className="mt-1 text-sm text-ink-muted">
+        Now <b className="font-mono">{org.slug}.notenix.com</b>. Every login ID moves with the address
+        (name@{org.slug}.notenix.com becomes name@<i>new</i>.notenix.com); passwords stay the same. Tell the institute before you do it.
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <input className={field} value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="newname" />
+        <span className="text-sm text-ink-muted">.notenix.com</span>
+        <Button onClick={go} loading={busy} disabled={!next || next === org.slug}><Link2 size={14} /> Change address</Button>
+      </div>
+      {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
     </div>
   );
 }
