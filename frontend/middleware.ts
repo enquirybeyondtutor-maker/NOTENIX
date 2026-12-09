@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { isSchoolsHost } from "@/lib/schoolsSite";
+import { instituteSlugFromHost } from "@/lib/instituteSite";
 
 // schools.notenix.com is Notenix for Schools: the same app and accounts as notenix.com, but only the
 // pages a school uses are reachable there. Its home page is /schools and its sign-in is
@@ -20,8 +21,25 @@ const allowed = (path: string) => SCHOOL_PATHS.some((p) => path === p || path.st
 
 const ROBOTS = "User-agent: *\nAllow: /$\nDisallow: /\n";   // only the front page belongs in search
 
+// An institute's own address (elaratuition.notenix.com) is a private portal for its people: the
+// front page and sign-up go to its branded sign-in, and search engines are kept out entirely.
+const PRIVATE_ROBOTS = "User-agent: *\nDisallow: /\n";
+
+function institute(req: NextRequest) {
+  const { pathname } = req.nextUrl;
+  if (pathname === "/robots.txt") return new NextResponse(PRIVATE_ROBOTS, { headers: { "content-type": "text/plain" } });
+  if (pathname === "/" || pathname === "/register") {
+    const login = req.nextUrl.clone();
+    login.pathname = "/login";
+    return NextResponse.redirect(login);
+  }
+  return NextResponse.next();
+}
+
 export function middleware(req: NextRequest) {
-  if (!isSchoolsHost(req.headers.get("host"))) return NextResponse.next();
+  const host = req.headers.get("host");
+  if (instituteSlugFromHost(host)) return institute(req);
+  if (!isSchoolsHost(host)) return NextResponse.next();
   const { pathname } = req.nextUrl;
 
   if (pathname === "/") return NextResponse.rewrite(new URL("/schools", req.url));

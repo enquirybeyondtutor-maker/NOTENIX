@@ -325,7 +325,7 @@ function OrgLogo({ org }: { org: { name: string; logo_url: string | null; brand_
     <Link href="/dashboard" className="flex items-center gap-2" aria-label={org.name}>
       {org.logo_url ? (
         // eslint-disable-next-line @next/next/no-img-element
-        <img src={org.logo_url} alt={org.name} className="h-8 w-auto max-w-[160px] object-contain" />
+        <img src={org.logo_url} alt={org.name} className="h-10 w-auto max-w-[160px] object-contain" />
       ) : (
         <span className="max-w-[170px] truncate whitespace-nowrap text-lg font-bold tracking-tight" title={org.name}
           style={{ color: org.brand_color || undefined }}>{org.name}</span>

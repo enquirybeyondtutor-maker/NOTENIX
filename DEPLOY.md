@@ -66,3 +66,22 @@ created, and schools.notenix.com shows a "coming soon" page that search engines 
    or general. Give the admin their login; they import their people at schools.notenix.com/school.
 
 To pause: set `SCHOOLS_ENABLED` back to `false`. Schools and their data stay; they just can't use it.
+
+## An institute's own address (<slug>.notenix.com)
+Every institute can sign in at `https://<slug>.notenix.com` (e.g. `elaratuition.notenix.com`): the front
+page goes to a sign-in page wearing the institute's name, logo and brand colour, sign-up is turned off,
+and search engines are kept out. Same app, backend and database as notenix.com. Code:
+`frontend/lib/instituteSite.ts`, `frontend/middleware.ts`, `frontend/app/login/page.tsx`.
+`/login?org=<slug>` on notenix.com keeps working.
+
+Per institute (one-off, ~5 minutes):
+1. Create the institute in /admin/institutes with that short name (it already gives logins
+   `name@<slug>.notenix.com`).
+2. **DNS** (wherever notenix.com's DNS is managed): `CNAME`, name `<slug>`, value `cname.vercel-dns.com`.
+3. **Vercel** -> the Notenix project -> Settings -> Domains -> Add `<slug>.notenix.com` (no redirect).
+   Wait for the green tick. Check: https://<slug>.notenix.com shows the institute's sign-in.
+
+(A wildcard `*.notenix.com` would skip steps 2-3, but Vercel only allows it when notenix.com uses
+Vercel's nameservers. One record per institute is fine until there are many.)
+
+Test locally: open http://<slug>.localhost:3000 with the dev server running.

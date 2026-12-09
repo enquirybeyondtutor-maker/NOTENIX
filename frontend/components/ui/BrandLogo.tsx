@@ -13,7 +13,7 @@ export function BrandLogo({ href = "/" }: { href?: string | null }) {
   if (!org) return <Logo href={href} />;
   return org.logo_url ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={org.logo_url} alt={org.name} className="h-8 w-auto max-w-[160px] object-contain" />
+    <img src={org.logo_url} alt={org.name} className="h-10 w-auto max-w-[160px] object-contain" />
   ) : (
     <span className="max-w-[170px] truncate text-lg font-bold tracking-tight" style={{ color: org.brand_color || undefined }}>{org.name}</span>
   );

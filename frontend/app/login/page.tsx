@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/Button";
 import { Input, Field } from "@/components/ui/Input";
 import ReturnNote from "@/components/ReturnNote";
 import { safeReturnTo } from "@/lib/utils";
+import { instituteSlugFromHost } from "@/lib/instituteSite";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -27,7 +28,8 @@ export default function LoginPage() {
     // Links in Notenix emails fill in the user ID: /login?id=name@notenix.com
     const id = (params.get("id") || "").trim().toLowerCase();
     if (/^[^@\s]{1,64}@[^@\s]{1,100}$/.test(id)) setEmail(id);
-    const o = (params.get("org") || "").trim().toLowerCase();
+    // On an institute's own address (elaratuition.notenix.com) the address decides the branding.
+    const o = instituteSlugFromHost(window.location.host) || (params.get("org") || "").trim().toLowerCase();
     if (/^[a-z0-9-]{3,32}$/.test(o)) setOrgSlug(o);
   }, []);
   useEffect(() => {
@@ -84,7 +86,7 @@ export default function LoginPage() {
           {org ? (
             org.logo_url
               // eslint-disable-next-line @next/next/no-img-element
-              ? <img src={org.logo_url} alt={org.name} className="h-12 w-auto max-w-[220px] rounded-lg bg-white object-contain p-2" />
+              ? <img src={org.logo_url} alt={org.name} className="h-28 w-auto max-w-[240px] self-start object-contain drop-shadow-md" />
               : <span className="text-2xl font-bold text-white">{org.name}</span>
           ) : <Logo href="/" light />}
           <div>
@@ -104,7 +106,14 @@ export default function LoginPage() {
       <main className="flex items-center justify-center px-4 py-12">
         <div className="w-full max-w-sm">
           <div className="mb-8 lg:hidden">
-            {org ? <span className="text-xl font-bold" style={{ color: org.brand_color || undefined }}>{org.name}</span> : <Logo href="/" />}
+            {org ? (
+              // Phones get the institute's logo too (the brand panel with it is hidden below lg).
+              <div className="flex items-center gap-3">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                {org.logo_url && <img src={org.logo_url} alt="" className="h-14 w-auto max-w-[140px] object-contain" />}
+                <span className="text-xl font-bold" style={{ color: org.brand_color || undefined }}>{org.name}</span>
+              </div>
+            ) : <Logo href="/" />}
           </div>
           <h1 className="text-2xl font-bold text-ink">Welcome back</h1>
           <p className="mt-1.5 text-sm text-ink-muted">Sign in with the Notenix user ID and password {org ? `${org.name} gave you` : "your tutor gave you"}.</p>
@@ -130,7 +139,8 @@ export default function LoginPage() {
               </div>
               <p className="mt-1.5 text-xs text-ink-subtle">Forgot your password? Ask {who} to reset it.</p>
             </Field>
-            <Button type="submit" loading={loading} size="lg" className="w-full">
+            <Button type="submit" loading={loading} size="lg" className="w-full"
+              style={org?.brand_color ? { background: org.brand_color } : undefined}>
               {loading ? "Signing in…" : <>Sign in <ArrowRight size={16} /></>}
             </Button>
           </form>
