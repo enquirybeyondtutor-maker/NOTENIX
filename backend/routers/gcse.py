@@ -198,7 +198,7 @@ def welcome(u: User, names: list[str]) -> tuple[str, str, str]:
             '<ol style="margin:0 0 6px;padding-left:20px">'
             "<li>Open <b>My courses</b>, pick a subject and sit a timed practice paper.</li>"
             "<li>Look at your marks and the questions you dropped: those are your topics to fix first.</li>"
-            "<li>Want a tutor to go through them with you? Book a free trial class with Beyond Tutors.</li></ol>" +
+            "<li>Want a tutor to go through them with you? Book a free trial class.</li></ol>" +
             T.login_box(u.email) +
             T.para("Sign in with this user ID (not your email) and the password you chose. "
                    "The trial ends by itself after 7 days; nothing is charged."))

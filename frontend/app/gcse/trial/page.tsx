@@ -20,7 +20,7 @@ const PERKS = [
   { icon: Timer, title: "Timed practice tests", desc: "Exam-style questions for your subjects, marked instantly." },
   { icon: ClipboardCheck, title: "Past-paper practice", desc: "Work through papers the way the real exam feels." },
   { icon: LineChart, title: "See your weak topics", desc: "Your marks show exactly what to fix before the exam." },
-  { icon: BookOpen, title: "Help from a tutor", desc: "Book a free trial class with Beyond Tutors any time." },
+  { icon: BookOpen, title: "Help from a tutor", desc: "Book a free trial class any time." },
 ];
 
 /**
@@ -134,7 +134,7 @@ export default function GcseTrialPage() {
               ))}
             </ul>
           </div>
-          <p className="text-sm text-brand-200">© {new Date().getFullYear()} Notenix · GCSE with Beyond Tutors</p>
+          <p className="text-sm text-brand-200">© {new Date().getFullYear()} Notenix · GCSE</p>
         </div>
       </aside>
 
