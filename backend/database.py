@@ -322,6 +322,7 @@ async def migrate_note_kinds():
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS notify_email_at TIMESTAMP"))
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS ks3_trial_started_at TIMESTAMP"))
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS ks3_emails JSON"))
+            await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS trial_courses JSON"))
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS ks3_track VARCHAR(8)"))
             await conn.execute(text("ALTER TABLE class_notes ADD COLUMN IF NOT EXISTS ks3_track VARCHAR(8)"))
             await conn.execute(text("ALTER TABLE tests ADD COLUMN IF NOT EXISTS ks3_slot VARCHAR(20)"))
@@ -357,7 +358,7 @@ async def migrate_note_kinds():
                 await conn.execute(text("ALTER TABLE users ADD COLUMN terms_price VARCHAR(40)"))
             if "price_tier" not in ucols:
                 await conn.execute(text("ALTER TABLE users ADD COLUMN price_tier VARCHAR(10)"))
-            for col, typ in (("ks3_year", "INTEGER"), ("ks3_trial_started_at", "TIMESTAMP"), ("ks3_emails", "JSON"),
+            for col, typ in (("ks3_year", "INTEGER"), ("ks3_trial_started_at", "TIMESTAMP"), ("ks3_emails", "JSON"), ("trial_courses", "JSON"),
                              ("ks3_track", "VARCHAR(8)"),
                              ("notify_email", "VARCHAR(255)"), ("notify_email_at", "TIMESTAMP"),
                              ("help_plan", "VARCHAR(20)"), ("help_until", "TIMESTAMP"), ("sg_level", "VARCHAR(20)"),

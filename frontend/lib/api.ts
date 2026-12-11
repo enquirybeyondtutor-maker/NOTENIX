@@ -258,6 +258,14 @@ export const ks3API = {
   completeTrial: (data: { parent_email: string; setup_token: string; password: string }) => api.post("/ks3/trial/complete", data),
 };
 
+// Notenix GCSE free trial (public sign-up by the student, own email → @notenix.com user ID).
+export const gcseAPI = {
+  startTrial: (data: { full_name: string; email: string; level: "gcse" | "igcse"; subjects: string[]; agree_terms: boolean; parent_email?: string }) =>
+    api.post("/gcse/trial/start", data),
+  verifyTrial: (data: { email: string; code: string }) => api.post("/gcse/trial/verify", data),
+  completeTrial: (data: { email: string; setup_token: string; password: string }) => api.post("/gcse/trial/complete", data),
+};
+
 export function saveAuth(token: string, user: object) {
   localStorage.setItem("notenix_token", token);
   localStorage.setItem("notenix_user", JSON.stringify(user));

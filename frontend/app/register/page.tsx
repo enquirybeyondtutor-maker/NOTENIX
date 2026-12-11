@@ -32,6 +32,10 @@ function IssuedAccountsNotice() {
           <Button href="https://www.thebeyondtutors.com/book" size="lg">Book a free trial class</Button>
           <Button href="/login" variant="secondary" size="lg">I already have a login</Button>
         </div>
+        <p className="mt-6 text-sm text-ink-muted">
+          GCSE student?{" "}
+          <Link href="/gcse/trial" className="font-semibold text-brand-600 hover:underline">Start a free 7-day trial</Link>
+        </p>
       </div>
     </main>
   );

@@ -140,6 +140,7 @@ class User(Base):
     notify_email_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     ks3_trial_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     ks3_emails: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    trial_courses: Mapped[list | None] = mapped_column(JSON, nullable=True)  # GCSE trial sign-up: chosen courses until it starts
     xp: Mapped[int] = mapped_column(Integer, default=0)
     streak: Mapped[int] = mapped_column(Integer, default=0)
     quiz_count: Mapped[int] = mapped_column(Integer, default=0)

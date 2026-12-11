@@ -258,6 +258,11 @@ def _content(full_name: str, code: str, kind: str = "verify") -> tuple[str, str,
         heading, pre = "Start your free SAT week", "Enter this code on notenix.com to continue."
         lead = "Enter this code on notenix.com to confirm your email and start your free week of Notenix SAT practice."
         ignore, audience = "If you didn't ask for this, you can ignore this email; nothing will be set up.", "signup"
+    elif kind == "gcse":
+        subject = f"{code} is your code to start your free Notenix week"
+        heading, pre = "Start your free Notenix week", "Enter this code on notenix.com to continue."
+        lead = "Enter this code on notenix.com to confirm your email and start your free week of Notenix GCSE practice."
+        ignore, audience = "If you didn't ask for this, you can ignore this email; nothing will be set up.", "signup"
     elif kind == "doubt":
         subject = f"{code} is your code to start {child}'s free trial"
         heading, pre = f"Start {child}'s free trial", "Enter this code on notenix.com to continue."

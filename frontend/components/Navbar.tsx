@@ -99,7 +99,7 @@ export default function Navbar() {
 
   useEffect(() => setOpen(false), [pathname]);
 
-  if (pathname === "/login" || pathname === "/register" || pathname === "/verify-email" || pathname === "/reset-password" || pathname === "/ks3/trial" || pathname === "/middle-school/trial" || pathname === "/ontario/trial") return null;
+  if (pathname === "/login" || pathname === "/register" || pathname === "/verify-email" || pathname === "/reset-password" || pathname === "/ks3/trial" || pathname === "/middle-school/trial" || pathname === "/ontario/trial" || pathname === "/gcse/trial") return null;
 
   const isAuthed = !!user;
   const isTeacher = user?.role === "teacher" || user?.role === "admin";
