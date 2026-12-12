@@ -141,6 +141,9 @@ class User(Base):
     ks3_trial_started_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     ks3_emails: Mapped[list | None] = mapped_column(JSON, nullable=True)
     trial_courses: Mapped[list | None] = mapped_column(JSON, nullable=True)  # GCSE trial sign-up: chosen courses until it starts
+    # Part-paid plan: {"keep": ["maths"], "amount": 100, "currency": "GBP"}. Every test in another subject
+    # stays locked (services/unlock.py) until the rest is paid; confirming that payment clears it.
+    partial_lock: Mapped[dict | None] = mapped_column(JSON, nullable=True)
     xp: Mapped[int] = mapped_column(Integer, default=0)
     streak: Mapped[int] = mapped_column(Integer, default=0)
     quiz_count: Mapped[int] = mapped_column(Integer, default=0)

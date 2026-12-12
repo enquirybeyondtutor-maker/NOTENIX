@@ -331,6 +331,32 @@ export default function AdminPage() {
     }
   };
 
+  const partialLock = async (row: Row) => {
+    const cur = (row as any).partial_lock;
+    const keep = prompt(
+      `Part-paid plan for ${row.full_name}.\nSubjects already paid for (comma-separated), e.g. Maths.\nEvery other subject stays locked until the rest is paid.\nLeave empty to remove the lock.`,
+      cur?.keep?.join(", ") ?? "Maths");
+    if (keep === null) return;
+    const subjects = keep.split(",").map((s) => s.trim()).filter(Boolean);
+    let amount = 0, currency = "GBP";
+    if (subjects.length) {
+      const owed = prompt("Amount still to pay, with currency (e.g. 100 GBP):", cur ? `${cur.amount} ${cur.currency}` : "100 GBP");
+      if (owed === null) return;
+      const m = owed.trim().match(/^([\d.]+)\s*([A-Za-z]{3})?$/);
+      if (!m) return alert("Enter an amount like 100 GBP");
+      amount = parseFloat(m[1]); currency = (m[2] || "GBP").toUpperCase();
+    }
+    setBusy(row.id);
+    try {
+      await adminAPI.partialLock(row.id, { keep: subjects, amount, currency });
+      load();
+    } catch (e: any) {
+      alert(e.response?.data?.detail || "Action failed");
+    } finally {
+      setBusy(null);
+    }
+  };
+
   const requireActivation = async (row: Row) => {
     if (!confirm(`Send ${row.full_name} back to "Pending activation"? They get a new temporary password, the saved parent email and phone are cleared, and the parent activates again on next sign-in.`)) return;
     setBusy(row.id);
@@ -553,6 +579,14 @@ export default function AdminPage() {
                         <button onClick={() => requireActivation(u)} disabled={busy === u.id}
                           className="mt-1 block text-xs font-medium text-brand-600 hover:underline disabled:opacity-50">
                           Ask parent to activate
+                        </button>
+                      )}
+                      {u.role === "student" && !u.is_admin && (
+                        <button onClick={() => partialLock(u)} disabled={busy === u.id}
+                          className="mt-1 block text-xs font-medium text-amber-700 hover:underline disabled:opacity-50">
+                          {(u as any).partial_lock
+                            ? `Part-paid: ${(u as any).partial_lock.keep.join(", ")} only (${(u as any).partial_lock.amount} ${(u as any).partial_lock.currency} due)`
+                            : "Part-paid lock…"}
                         </button>
                       )}
                     </td>

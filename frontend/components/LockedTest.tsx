@@ -13,6 +13,7 @@ export interface UnlockInfo {
   reference: string;
   payment_pending: boolean;
   message?: string;
+  partial?: boolean;   // part-paid plan: the rest of the payment opens every subject
 }
 
 // Shown instead of the test when it's locked until paid (the server sends no questions).
@@ -36,11 +37,18 @@ export default function LockedTest({ info }: { info: UnlockInfo }) {
           </>
         ) : (
           <>
-            <h1 className="mt-4 text-xl font-semibold text-ink">Your payment isn't done yet</h1>
+            <h1 className="mt-4 text-xl font-semibold text-ink">
+              {info.partial ? "Only part of your payment has been received" : "Your payment isn't done yet"}
+            </h1>
             <p className="mx-auto mt-2 max-w-md text-sm text-ink-muted">
-              Please unlock {many ? `your ${info.count} tests` : "this test"} by making a payment of{" "}
-              <b className="text-ink">{info.price_label}</b>.
-              {many && " One payment unlocks all of them."}
+              {info.partial ? (
+                <>Please make the full payment of <b className="text-ink">{info.price_label}</b> to use all the
+                  features. One payment opens every subject.</>
+              ) : (
+                <>Please unlock {many ? `your ${info.count} tests` : "this test"} by making a payment of{" "}
+                  <b className="text-ink">{info.price_label}</b>.
+                  {many && " One payment unlocks all of them."}</>
+              )}
             </p>
           </>
         )}

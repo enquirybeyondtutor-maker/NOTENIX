@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Star, Flame, Target, ArrowRight, ClipboardList, CalendarClock, CheckCircle2, Trophy, BookOpen, NotebookText, Bell, Layers } from "lucide-react";
-import { progressAPI } from "@/lib/api";
+import { Star, Flame, Target, ArrowRight, AlertTriangle, ClipboardList, CalendarClock, CheckCircle2, Trophy, BookOpen, NotebookText, Bell, Layers } from "lucide-react";
+import { progressAPI, paymentsAPI } from "@/lib/api";
 import { loadInbox, type Inbox, type InboxItem } from "@/lib/inbox";
 import { useAuthGuard } from "@/lib/guard";
 import { PageContainer, PageHeader, StatCard, Spinner } from "@/components/ui/Page";
@@ -23,6 +23,7 @@ export default function StudentDashboard() {
   const { user, ready } = useAuthGuard("student");
   const [data, setData] = useState<any>(null);
   const [inbox, setInbox] = useState<Inbox | null>(null);
+  const [owed, setOwed] = useState<any>(null);   // part-paid plan or locked tests: what is still to pay
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -30,10 +31,12 @@ export default function StudentDashboard() {
     Promise.all([
       progressAPI.dashboard().then((r) => r.data).catch(() => ({})),
       loadInbox(),
+      paymentsAPI.unlock().then((r) => r.data).catch(() => null),
     ])
-      .then(([d, box]) => {
+      .then(([d, box, u]) => {
         setData(d || {});
         setInbox(box);
+        setOwed(u?.locked ? u : null);
       })
       .finally(() => setLoading(false));
   }, [ready]);
@@ -57,6 +60,23 @@ export default function StudentDashboard() {
           </div>
         }
       />
+
+      {owed?.partial && (
+        <div className="mb-6 flex flex-col gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <AlertTriangle size={20} className="mt-0.5 shrink-0 text-amber-600" />
+            <div>
+              <p className="font-semibold text-amber-900">Only part of your payment has been received</p>
+              <p className="text-sm text-amber-800">
+                {owed.payment_pending
+                  ? "Thanks, we're checking your payment. Everything unlocks as soon as we confirm it."
+                  : <>Please make the full payment (<b>{owed.price_label}</b> still to pay) to use all the features. Until then, some subjects stay locked.</>}
+              </p>
+            </div>
+          </div>
+          {!owed.payment_pending && <Button href="/unlock">Make the full payment</Button>}
+        </div>
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">

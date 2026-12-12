@@ -57,6 +57,7 @@ def _user_row(u: User, enrols: list | None = None) -> dict:
         "access_until": u.access_until.isoformat() if getattr(u, "access_until", None) else None,
         "access_kind": getattr(u, "access_kind", None),
         "needs_activation": bool(getattr(u, "needs_activation", False)),
+        "partial_lock": getattr(u, "partial_lock", None),
         "parent_email": getattr(u, "parent_email", None),
         "parent_phone": getattr(u, "parent_phone", None),
         "activated_at": u.activated_at.isoformat() if getattr(u, "activated_at", None) else None,
@@ -395,6 +396,31 @@ async def add_course(user_id: int, data: CourseIn, admin: User = Depends(require
     except ValueError as ex:
         raise HTTPException(400, str(ex))
     await db.commit()
+    return _user_row(u, await course_svc.enrolments(u.id, db))
+
+
+class PartialLockIn(BaseModel):
+    keep: list[str] = []          # subjects already paid for, e.g. ["Maths"]; empty = remove the lock
+    amount: float = 0             # what is still owed
+    currency: str = "GBP"
+
+
+@router.post("/users/{user_id}/partial-lock")
+async def set_partial_lock(user_id: int, data: PartialLockIn, admin: User = Depends(require_admin),
+                           db: AsyncSession = Depends(get_db)):
+    """Part-paid plan: only the paid subjects stay open; every other test is locked with a payment
+    box for the rest, and the student's dashboard warns them. Empty keep or amount 0 removes it."""
+    from services import unlock as unlock_svc
+    u = await _student(user_id, db)
+    keep = [k.strip() for k in data.keep if k.strip()][:10]
+    if keep and data.amount > 0:
+        u.partial_lock = {"keep": keep, "amount": float(data.amount), "currency": (data.currency or "GBP").upper()[:3]}
+        await db.commit()
+        await unlock_svc.sync_partial(u, db)
+    else:
+        u.partial_lock = None
+        await unlock_svc.unlock_all(u, db)
+        await db.commit()
     return _user_row(u, await course_svc.enrolments(u.id, db))
 
 

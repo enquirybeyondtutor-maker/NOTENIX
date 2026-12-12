@@ -130,6 +130,7 @@ async def my_assignments(user: User = Depends(get_current_user), db: AsyncSessio
     await tmua_series.sync_assignments(user, db)   # TMUA Mock Series: Baseline + every opened mock
     from services import eleven_series
     await eleven_series.sync_assignments(user, db)   # 11+ Mock Series: every opened mock
+    await unlock_svc.sync_partial(user, db)   # part-paid plan: other subjects stay locked
     rows = (await db.execute(
         select(TestAssignment, Test, User.full_name)
         .join(Test, Test.id == TestAssignment.test_id)
@@ -190,7 +191,10 @@ async def _load_assignment(assignment_id: int, user: User, db: AsyncSession):
 async def _block_if_locked(assignment: TestAssignment, user: User, db: AsyncSession) -> None:
     """A locked test is never sent or started until the student has paid (402 + what to pay)."""
     if not unlock_svc.is_locked(assignment):
-        return
+        await unlock_svc.sync_partial(user, db)
+        await db.refresh(assignment)
+        if not unlock_svc.is_locked(assignment):
+            return
     detail = await unlock_svc.info(user, db) or {"locked": True}
     detail["message"] = (f"Your payment isn't done yet. Please unlock this test by making a payment of "
                          f"{detail.get('price_label', '')}.").replace(" of .", ".")
