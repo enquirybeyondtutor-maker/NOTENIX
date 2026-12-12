@@ -287,13 +287,13 @@ async def revision_checkout(data: RevisionCheckoutIn, db: AsyncSession = Depends
         amount=price["amount"], currency=price["currency"],
         paid_via=(data.paid_via or "")[:80] or None,
         payer_name=(data.payer_name or "")[:120] or None,
-        payer_note=note[:1000] or None, payer_dob=clean_dob(data.payer_dob), payer_country=clean_country(data.payer_country),
+        payer_note=(data.payer_note or "").strip()[:1000] or None, payer_dob=clean_dob(data.payer_dob), payer_country=clean_country(data.payer_country),
     )
     db.add(p)
     await db.commit()
     await db.refresh(p)
     await notify_admins(
-        f"Payment to check: {p.reference}" + (f" (+ {extra})" if extra else ""),
+        f"Payment to check: {p.reference}",
         f"{user.full_name} (user ID {user.email}, email {user.notify_email or user.email}) says they paid "
         f"{p.amount:g} {p.currency} for {course_svc.course_name(p.course) if p.course else 'revision access'} "
         f"via {p.paid_via or 'bank transfer'}. Note: {p.payer_note or '-'}",
@@ -426,13 +426,13 @@ async def sat_checkout(data: SatCheckoutIn, db: AsyncSession = Depends(get_db)):
         amount=price["amount"], currency=price["currency"],
         paid_via=(data.paid_via or "")[:80] or None,
         payer_name=(data.payer_name or "")[:120] or None,
-        payer_note=note[:1000] or None, payer_dob=clean_dob(data.payer_dob), payer_country=clean_country(data.payer_country),
+        payer_note=(data.payer_note or "").strip()[:1000] or None, payer_dob=clean_dob(data.payer_dob), payer_country=clean_country(data.payer_country),
     )
     db.add(p)
     await db.commit()
     await db.refresh(p)
     await notify_admins(
-        f"Payment to check: {p.reference}" + (f" (+ {extra})" if extra else ""),
+        f"Payment to check: {p.reference}",
         f"{user.full_name} ({user.email}) says they paid {price['label']} for Notenix SAT "
         f"via {p.paid_via or 'bank transfer'}. Payer: {p.payer_name}. Note: {p.payer_note or '-'}",
         "/admin/requests",
