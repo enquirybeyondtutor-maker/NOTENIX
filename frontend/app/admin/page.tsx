@@ -331,24 +331,20 @@ export default function AdminPage() {
     }
   };
 
-  const partialLock = async (row: Row) => {
-    const cur = (row as any).partial_lock;
-    const keep = prompt(
-      `Part-paid plan for ${row.full_name}.\nSubjects already paid for (comma-separated), e.g. Maths.\nEvery other subject stays locked until the rest is paid.\nLeave empty to remove the lock.`,
-      cur?.keep?.join(", ") ?? "Maths");
-    if (keep === null) return;
-    const subjects = keep.split(",").map((s) => s.trim()).filter(Boolean);
-    let amount = 0, currency = "GBP";
-    if (subjects.length) {
-      const owed = prompt("Amount still to pay, with currency (e.g. 100 GBP):", cur ? `${cur.amount} ${cur.currency}` : "100 GBP");
-      if (owed === null) return;
-      const m = owed.trim().match(/^([\d.]+)\s*([A-Za-z]{3})?$/);
-      if (!m) return alert("Enter an amount like 100 GBP");
+  // Part-paid plan form (one row open at a time): paid subjects + what is still owed.
+  const [pl, setPl] = useState<{ id: number; keep: string; owed: string } | null>(null);
+  const savePartial = async (row: Row, remove = false) => {
+    let keep: string[] = [], amount = 0, currency = "GBP";
+    if (!remove && pl) {
+      keep = pl.keep.split(",").map((x) => x.trim()).filter(Boolean);
+      const m = pl.owed.trim().match(/^([\d.]+)\s*([A-Za-z]{3})?$/);
+      if (!keep.length || !m) return alert("Enter the paid subjects (e.g. Maths) and the amount due (e.g. 100 GBP).");
       amount = parseFloat(m[1]); currency = (m[2] || "GBP").toUpperCase();
     }
     setBusy(row.id);
     try {
-      await adminAPI.partialLock(row.id, { keep: subjects, amount, currency });
+      await adminAPI.partialLock(row.id, { keep, amount, currency });
+      setPl(null);
       load();
     } catch (e: any) {
       alert(e.response?.data?.detail || "Action failed");
@@ -581,14 +577,33 @@ export default function AdminPage() {
                           Ask parent to activate
                         </button>
                       )}
-                      {u.role === "student" && !u.is_admin && (
-                        <button onClick={() => partialLock(u)} disabled={busy === u.id}
+                      {u.role === "student" && !u.is_admin && (pl?.id === u.id ? (
+                        <div className="mt-2 space-y-1 rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs">
+                          <label className="block">Paid subjects (open)
+                            <input value={pl.keep} onChange={(e) => setPl({ ...pl, keep: e.target.value })}
+                              className="mt-0.5 w-full rounded border px-1.5 py-1" placeholder="Maths" /></label>
+                          <label className="block">Still to pay
+                            <input value={pl.owed} onChange={(e) => setPl({ ...pl, owed: e.target.value })}
+                              className="mt-0.5 w-full rounded border px-1.5 py-1" placeholder="100 GBP" /></label>
+                          <div className="flex gap-2 pt-1">
+                            <button onClick={() => savePartial(u)} disabled={busy === u.id}
+                              className="rounded bg-amber-600 px-2 py-1 font-medium text-white disabled:opacity-50">Lock the rest</button>
+                            {(u as any).partial_lock && (
+                              <button onClick={() => savePartial(u, true)} disabled={busy === u.id}
+                                className="rounded border px-2 py-1 disabled:opacity-50">Remove lock</button>)}
+                            <button onClick={() => setPl(null)} className="px-1 text-ink-muted">Cancel</button>
+                          </div>
+                        </div>
+                      ) : (
+                        <button onClick={() => setPl({ id: u.id, keep: (u as any).partial_lock?.keep?.join(", ") ?? "Maths",
+                            owed: (u as any).partial_lock ? `${(u as any).partial_lock.amount} ${(u as any).partial_lock.currency}` : "100 GBP" })}
+                          disabled={busy === u.id}
                           className="mt-1 block text-xs font-medium text-amber-700 hover:underline disabled:opacity-50">
                           {(u as any).partial_lock
                             ? `Part-paid: ${(u as any).partial_lock.keep.join(", ")} only (${(u as any).partial_lock.amount} ${(u as any).partial_lock.currency} due)`
                             : "Part-paid lock…"}
                         </button>
-                      )}
+                      ))}
                     </td>
                     <td className="px-4 py-3">
                       <div>{accessLabel(u)}</div>
