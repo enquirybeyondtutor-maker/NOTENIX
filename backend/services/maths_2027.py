@@ -74,11 +74,17 @@ async def paid_until(user, key: str, db: AsyncSession) -> datetime | None:
     return None
 
 
+def is_month(payment) -> bool:
+    """The monthly plan, read from the GBP price (price_gbp when it was charged in another currency)."""
+    gbp = payment.price_gbp if getattr(payment, "price_gbp", None) else payment.amount
+    return float(gbp) == MONTH_PRICE
+
+
 async def grant(user, payment, db: AsyncSession):
     """Open the course (and its subject course) for the season, or for one more month."""
     from services import courses as course_svc
     c = BY_KEY[payment.course]
-    if float(payment.amount) == MONTH_PRICE:
+    if is_month(payment):
         start = max(datetime.utcnow(), await paid_until(user, c["key"], db) or datetime.utcnow())
         until = min(start + timedelta(days=MONTH_DAYS), ENDS)
     else:

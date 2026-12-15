@@ -1,12 +1,13 @@
 "use client";
 import { useEffect, useState } from "react";
-import { Copy, Check, Landmark, Send } from "lucide-react";
+import { Copy, Check, Landmark, Send, Lock } from "lucide-react";
 import { paymentsAPI } from "@/lib/api";
 import { coursesAPI } from "@/lib/coursesApi";
 import { Button } from "./ui/Button";
 import { Input, Select, Field } from "./ui/Input";
 import PayLink from "./PayLink";
-import { type Account, useCountry, pickAccounts, countryName } from "@/lib/country";
+import { type Account, useCountry, useRates, pickAccounts, countryName } from "@/lib/country";
+import { ONLINE_VIA, useOnlinePay, payOnline, payError, onlinePrice } from "@/lib/razorpay";
 import PayerDetailsFields from "@/components/PayerDetailsFields";
 
 
@@ -47,6 +48,34 @@ export default function PaymentBox({
   const [msg, setMsg] = useState("");
   const [error, setError] = useState("");
   const country = useCountry();
+  const rates = useRates();
+  const onlineOn = useOnlinePay();
+  const [onlineRef, setOnlineRef] = useState("");   // set once the online payment is saved, for a retry
+
+  // Pay online through Razorpay: save the payment as online, then open the payment window.
+  const payNow = async () => {
+    setBusy(true); setError("");
+    try {
+      let ref = onlineRef;
+      if (!ref) {
+        const body = { paid_via: ONLINE_VIA, payer_country: payerCountry || undefined };
+        const { data } = purpose === "course" && course
+          ? await coursesAPI.buy({ course, ...body })
+          : await paymentsAPI.claim({ purpose: purpose as "pro" | "test_request" | "unlock", request_id: requestId, ...body });
+        ref = data.reference;
+        setOnlineRef(ref);
+      }
+      if ((await payOnline(ref, country)) === "paid") {
+        setMsg("Payment complete. Thank you: it's switched on now, and we've emailed your receipt.");
+        onClaimed?.();
+      }
+    } catch (err) {
+      setError(payError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const onlineLabel = currency.toUpperCase() === "GBP" ? onlinePrice(amount, country, rates) : `${currency} ${amount.toFixed(2)}`;
 
   useEffect(() => {
     paymentsAPI.accounts()
@@ -76,6 +105,22 @@ export default function PaymentBox({
 
   if (accounts === null) return <div className="text-sm text-ink-muted">Loading payment details…</div>;
 
+  const online = onlineOn && !msg && (
+    <div className="space-y-3 rounded-xl border border-brand-300 bg-brand-50/60 p-5">
+      <p className="font-semibold text-ink">Pay online now</p>
+      <p className="text-sm text-ink-muted">
+        {country === "IN" ? "UPI, card, netbanking or wallet" : "Debit or credit card, from any country, in your own currency"}.
+        It switches on as soon as you&apos;ve paid. Payments are processed securely by Razorpay.
+      </p>
+      {error && <p className="text-sm text-red-600">{error}</p>}
+      <Button onClick={payNow} loading={busy}><Lock size={15} /> Pay {onlineLabel} now</Button>
+    </div>
+  );
+
+  if (!accounts.length && onlineOn) {
+    return <div className="space-y-5">{online}{msg && <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{msg}</div>}</div>;
+  }
+
   if (!accounts.length) {
     return (
       <div className="rounded-lg border border-line bg-slate-50 p-4 text-sm text-ink-muted">
@@ -88,6 +133,8 @@ export default function PaymentBox({
 
   return (
     <div className="space-y-5">
+      {online}
+      {online && <p className="text-xs font-medium uppercase tracking-wide text-ink-subtle">Or pay by bank transfer</p>}
       <div className="rounded-xl border border-brand-200 bg-brand-50 p-4">
         <div className="text-sm text-ink-muted">Amount</div>
         <div className="text-2xl font-bold text-ink">{currency} {amount.toFixed(2)}</div>

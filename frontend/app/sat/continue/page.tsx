@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/Button";
 import { Input, Select, Field } from "@/components/ui/Input";
 import { type Account, useCountry, useRates, pickAccounts, priceFor, countryName } from "@/lib/country";
 import PayerDetailsFields from "@/components/PayerDetailsFields";
+import PayMethodChoice, { type PayMethod } from "@/components/PayMethodChoice";
+import FinishOnlinePay from "@/components/FinishOnlinePay";
+import { ONLINE_VIA, useOnlinePay, payOnline, payError, onlineCurrency } from "@/lib/razorpay";
 
 type Price = { currency: string; amount: number; label: string };
 
@@ -18,8 +21,11 @@ export default function SatContinue() {
   const [form, setForm] = useState({ email: "", password: "", paid_via: "", payer_name: "", payer_note: "", payer_dob: "", payer_country: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ reference: string } | null>(null);
+  const [done, setDone] = useState<{ reference: string; online?: boolean; paid?: boolean } | null>(null);
   const country = useCountry();
+  const onlineOn = useOnlinePay();
+  const [method, setMethod] = useState<PayMethod>("online");
+  const online = onlineOn && method === "online";
   const rates = useRates();
 
   useEffect(() => {
@@ -45,31 +51,43 @@ export default function SatContinue() {
     return info.prices[cur] || { currency: "USD", amount: info.usd.amount, label: priceFor(info.usd.amount, a, rates) };
   };
   const chosen = shown.find((a) => a.label === form.paid_via) || shown[0];
-  const price = local ? priceOf(chosen) : info.usd;
+  const price = online && info.prices[onlineCurrency(country)] ? info.prices[onlineCurrency(country)] : local ? priceOf(chosen) : info.usd;
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
     setError("");
     try {
-      const { data } = await satCheckoutAPI.pay({ ...form, currency: price.currency });
-      setDone({ reference: data.reference });
+      const { data } = await satCheckoutAPI.pay({ ...form, ...(online ? { paid_via: ONLINE_VIA, payer_note: "" } : {}), currency: price.currency });
+      setDone({ reference: data.reference, online });
+      if (online && (await payOnline(data.reference, country)) === "paid") setDone({ reference: data.reference, online, paid: true });
     } catch (err: any) {
-      setError(err.response?.data?.detail || "Couldn't send that. Please try again.");
+      setError(payError(err, "Couldn't send that. Please try again."));
     } finally {
       setBusy(false);
     }
   };
+
+  if (done && done.online && !done.paid) {
+    return (
+      <PageContainer className="max-w-xl">
+        <FinishOnlinePay reference={done.reference} price={price.label} what="Notenix SAT (12 months)" country={country}
+          onPaid={() => setDone({ ...done, paid: true })} />
+      </PageContainer>
+    );
+  }
 
   if (done) {
     return (
       <PageContainer className="max-w-xl">
         <div className="card p-8 text-center">
           <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600"><CheckCircle2 size={28} /></span>
-          <h1 className="mt-4 text-2xl font-bold text-ink">Thank you! We&apos;re checking your payment</h1>
+          <h1 className="mt-4 text-2xl font-bold text-ink">{done.paid ? "Payment complete" : <>Thank you! We&apos;re checking your payment</>}</h1>
           <p className="mt-2 text-sm text-ink-muted">
-            Reference <b className="font-mono text-ink">{done.reference}</b>. We match it to our bank account, usually within a few hours,
-            then email you. Notenix SAT then switches back on until your test (12 months), and all your scores are kept.
+            Reference <b className="font-mono text-ink">{done.reference}</b>. {done.paid
+              ? <>Thank you: Notenix SAT is back on until your test (12 months), all your scores are kept, and we&apos;ve emailed your receipt.</>
+              : <>We match it to our bank account, usually within a few hours,
+            then email you. Notenix SAT then switches back on until your test (12 months), and all your scores are kept.</>}
           </p>
           <Button href="/login" className="mt-6">Go to sign in</Button>
         </div>
@@ -99,7 +117,11 @@ export default function SatContinue() {
 
         <div className="card space-y-4 p-6">
           <h2 className="flex items-center gap-2 font-semibold text-ink"><Landmark size={16} /> 2. Pay {price.label}</h2>
-                    {shown.length === 0 ? (
+          {onlineOn && <PayMethodChoice value={method} onChange={setMethod} country={country} />}
+          {online ? (
+            <Field label="Name of the person paying"><Input required value={form.payer_name} onChange={set("payer_name")} placeholder="e.g. R Patel" /></Field>
+          ) : (<>
+          {shown.length === 0 ? (
             <p className="rounded-lg bg-slate-50 p-4 text-sm text-ink-muted">Bank details aren&apos;t set up yet. Reply to any Notenix email and we&apos;ll send them.</p>
           ) : (
             shown.map((a) => (
@@ -133,12 +155,14 @@ export default function SatContinue() {
               <Input value={form.payer_note} onChange={set("payer_note")} placeholder="e.g. Barclays, ref 48213" />
             </Field>
           </div>
+          </>)}
         </div>
 
         {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        <Button type="submit" loading={busy} className="w-full"><Lock size={15} /> I&apos;ve paid {price.label}</Button>
+        <Button type="submit" loading={busy} className="w-full"><Lock size={15} /> {online ? <>Pay {price.label} now</> : <>I&apos;ve paid {price.label}</>}</Button>
         <p className="flex items-center justify-center gap-1.5 text-xs text-ink-muted">
-          <ShieldCheck size={13} /> We never ask for card numbers or bank passwords. Access switches on when we confirm your payment.
+          <ShieldCheck size={13} /> {online ? "Payments are processed securely by Razorpay. Access switches on as soon as you've paid."
+            : "We never ask for card numbers or bank passwords. Access switches on when we confirm your payment."}
         </p>
       </form>
     </PageContainer>

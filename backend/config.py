@@ -38,6 +38,13 @@ class Settings(BaseSettings):
     pay_link_199: str = ""   # Wise card link, GBP 199 (11+ Mock Series); empty = bank transfer only
     pay_link_349: str = "https://wise.com/pay/r/pmJ_vlY6iKl8a8k"   # Wise card link, GBP 349 (all four GCSEs)
 
+    # Razorpay (routers/razorpay.py): card, UPI, netbanking and international cards, confirmed
+    # automatically. Keys come from the Razorpay Dashboard (Account & Settings -> API keys) and live
+    # only in the Render env. With no key set, checkouts offer bank transfer only, exactly as before.
+    razorpay_key_id: str = ""
+    razorpay_key_secret: str = ""
+    razorpay_webhook_secret: str = ""   # Dashboard -> Webhooks, for <backend>/payments/razorpay/webhook
+
     # Sign-in protection (services/login_guard.py): this many wrong passwords for one login ID
     # within the window locks that ID for LOGIN_LOCK_MINUTES.
     login_max_failures: int = 8

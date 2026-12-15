@@ -8,6 +8,9 @@ import { Button } from "@/components/ui/Button";
 import { Input, Select, Field } from "@/components/ui/Input";
 import { type Account, useCountry, pickAccounts, countryName } from "@/lib/country";
 import PayerDetailsFields from "@/components/PayerDetailsFields";
+import PayMethodChoice, { type PayMethod } from "@/components/PayMethodChoice";
+import FinishOnlinePay from "@/components/FinishOnlinePay";
+import { ONLINE_VIA, useOnlinePay, payOnline, payError, onlineCurrency } from "@/lib/razorpay";
 
 type Info = { accounts: Account[]; prices: Record<string, Record<string, number>>;
   plans: Record<string, { name: string; cap: number; calls: number; days?: number }> };
@@ -30,8 +33,11 @@ export default function DoubtContinue() {
   const [form, setForm] = useState({ login_id: "", password: "", paid_via: "", payer_name: "", payer_note: "", payer_dob: "", payer_country: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ reference: string } | null>(null);
+  const [done, setDone] = useState<{ reference: string; online?: boolean; paid?: boolean } | null>(null);
   const country = useCountry();
+  const onlineOn = useOnlinePay();
+  const [method, setMethod] = useState<PayMethod>("online");
+  const online = onlineOn && method === "online";
 
   useEffect(() => {
     const u = getUser() as any;
@@ -47,7 +53,9 @@ export default function DoubtContinue() {
   if (!info) return <Spinner label="Loading…" />;
   const { shown, local, place } = accountsFor(info.accounts, country);
   const chosen = shown.find((a) => a.label === form.paid_via) || shown[0];
-  const currency = local && chosen?.currency && info.prices[plan][chosen.currency.toUpperCase()] ? chosen.currency.toUpperCase() : "SGD";
+  const own = onlineCurrency(country);
+  const currency = online && info.prices[plan][own] ? own
+    : local && chosen?.currency && info.prices[plan][chosen.currency.toUpperCase()] ? chosen.currency.toUpperCase() : "SGD";
   const price = money(currency, info.prices[plan][currency]);
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
@@ -56,22 +64,34 @@ export default function DoubtContinue() {
     setBusy(true);
     setError("");
     try {
-      const { data } = await doubtAPI.checkout({ ...form, plan, currency });
-      setDone({ reference: data.reference });
+      const { data } = await doubtAPI.checkout({ ...form, ...(online ? { paid_via: ONLINE_VIA, payer_note: "" } : {}), plan, currency });
+      setDone({ reference: data.reference, online });
+      if (online && (await payOnline(data.reference, country)) === "paid") setDone({ reference: data.reference, online, paid: true });
     } catch (err: any) {
-      setError(err.response?.data?.detail || "Couldn't send that. Please try again.");
+      setError(payError(err, "Couldn't send that. Please try again."));
     } finally {
       setBusy(false);
     }
   };
+
+  if (done && done.online && !done.paid) {
+    return (
+      <PageContainer className="max-w-xl">
+        <FinishOnlinePay reference={done.reference} price={price} what="Ask a Tutor" country={country}
+          onPaid={() => setDone({ ...done, paid: true })} />
+      </PageContainer>
+    );
+  }
 
   if (done) {
     return (
       <PageContainer className="max-w-xl">
         <div className="card p-8 text-center">
           <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600"><CheckCircle2 size={28} /></span>
-          <h1 className="mt-4 text-2xl font-bold text-ink">Thank you! We&apos;re checking your payment</h1>
-          <p className="mt-2 text-sm text-ink-muted">Reference <b className="font-mono text-ink">{done.reference}</b>. We match it to our account, usually within a few hours, then email you. The plan starts when it&apos;s confirmed, and all earlier questions are kept.</p>
+          <h1 className="mt-4 text-2xl font-bold text-ink">{done.paid ? "Payment complete" : <>Thank you! We&apos;re checking your payment</>}</h1>
+          <p className="mt-2 text-sm text-ink-muted">Reference <b className="font-mono text-ink">{done.reference}</b>. {done.paid
+            ? <>Thank you: the plan has started, all earlier questions are kept, and we&apos;ve emailed your receipt.</>
+            : <>We match it to our account, usually within a few hours, then email you. The plan starts when it&apos;s confirmed, and all earlier questions are kept.</>}</p>
           <Button href="/login" className="mt-6">Go to sign in</Button>
         </div>
       </PageContainer>
@@ -114,6 +134,10 @@ export default function DoubtContinue() {
 
         <div className="card space-y-4 p-6">
           <h2 className="flex items-center gap-2 font-semibold text-ink"><Landmark size={16} /> 2. Pay {price}</h2>
+          {onlineOn && <PayMethodChoice value={method} onChange={setMethod} country={country} />}
+          {online ? (
+            <Field label="Name of the person paying"><Input required value={form.payer_name} onChange={set("payer_name")} placeholder="e.g. Mr Tan" /></Field>
+          ) : (<>
           {shown.length === 0 ? (
             <p className="rounded-lg bg-slate-50 p-4 text-sm text-ink-muted">Reply to any Notenix email or message us on WhatsApp and we&apos;ll send the payment details.</p>
           ) : shown.map((a) => (
@@ -137,11 +161,12 @@ export default function DoubtContinue() {
               onCountry={(v) => setForm((f) => ({ ...f, payer_country: v }))} onDob={(v) => setForm((f) => ({ ...f, payer_dob: v }))} />
             <Field label="Bank or PayNow reference" hint="Optional: helps us find it faster."><Input value={form.payer_note} onChange={set("payer_note")} /></Field>
           </div>
+          </>)}
         </div>
 
         {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        <Button type="submit" loading={busy} className="w-full"><Lock size={15} /> I&apos;ve paid {price}</Button>
-        <p className="flex items-center justify-center gap-1.5 text-xs text-ink-muted"><ShieldCheck size={13} /> We never ask for card numbers or bank passwords. Nothing renews by itself.</p>
+        <Button type="submit" loading={busy} className="w-full"><Lock size={15} /> {online ? <>Pay {price} now</> : <>I&apos;ve paid {price}</>}</Button>
+        <p className="flex items-center justify-center gap-1.5 text-xs text-ink-muted"><ShieldCheck size={13} /> {online ? "Payments are processed securely by Razorpay." : "We never ask for card numbers or bank passwords."} Nothing renews by itself.</p>
       </form>
     </PageContainer>
   );

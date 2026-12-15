@@ -12,6 +12,9 @@ import { type Account, useCountry, useRates, pickAccounts, priceFor, countryName
 import { MATHS27, MATHS27_COURSES } from "@/lib/maths2027";
 import PayerDetailsFields from "@/components/PayerDetailsFields";
 import NotenixIdPreview from "@/components/NotenixIdPreview";
+import PayMethodChoice, { type PayMethod } from "@/components/PayMethodChoice";
+import FinishOnlinePay from "@/components/FinishOnlinePay";
+import { ONLINE_VIA, useOnlinePay, payOnline, payError, onlinePrice } from "@/lib/razorpay";
 
 // Enrol & pay for the GCSE / IGCSE Maths 2027 course (season or one month). The account is created
 // locked; an admin confirms the payment in /admin/requests, which opens the course (backend/services/maths_2027.py).
@@ -34,8 +37,11 @@ export default function Maths2027Enrol() {
   const [agree, setAgree] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ reference: string; login_id: string; email: string } | null>(null);
+  const [done, setDone] = useState<{ reference: string; login_id: string; email: string; online?: boolean; paid?: boolean } | null>(null);
   const country = useCountry();
+  const onlineOn = useOnlinePay();
+  const [method, setMethod] = useState<PayMethod>("online");
+  const online = onlineOn && method === "online";
   const rates = useRates();
 
   useEffect(() => {
@@ -56,11 +62,14 @@ export default function Maths2027Enrol() {
     if (!agree) { setError("Please confirm you've read the terms."); return; }
     setBusy(true); setError("");
     try {
-      const { data } = await seriesAPI.maths27Enrol(slug, { plan, ...form });
-      setDone({ reference: data.reference, login_id: data.login_id, email: data.email });
+      const { data } = await seriesAPI.maths27Enrol(slug, { plan, ...form,
+        ...(online ? { paid_via: ONLINE_VIA, payer_name: form.payer_name || form.full_name, payer_note: "" } : {}) });
+      const d = { reference: data.reference, login_id: data.login_id, email: data.email, online };
+      setDone(d);
       window.scrollTo({ top: 0 });
+      if (online && (await payOnline(data.reference, country)) === "paid") setDone({ ...d, paid: true });
     } catch (err: any) {
-      setError(err.response?.data?.detail || "Couldn't send that. Please try again.");
+      setError(payError(err, "Couldn't send that. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -74,17 +83,29 @@ export default function Maths2027Enrol() {
   const gbp = `£${amount}`;
   const payLink = info.pay_links[plan];
   const { shown, local } = pickAccounts(info.accounts, country);
-  const price = local ? priceFor(amount, shown[0], rates) : gbp;
+  const bankPrice = local ? priceFor(amount, shown[0], rates) : gbp;
+  const price = online ? onlinePrice(amount, country, rates) : bankPrice;
+
+  if (done && done.online && !done.paid) {
+    return (
+      <PageContainer className="max-w-xl">
+        <FinishOnlinePay reference={done.reference} price={price} what={`the ${course.name}`} country={country}
+          onPaid={() => setDone({ ...done, paid: true })} />
+      </PageContainer>
+    );
+  }
 
   if (done) {
     return (
       <PageContainer className="max-w-xl">
         <div className="card p-8 text-center">
           <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600"><CheckCircle2 size={28} /></span>
-          <h1 className="mt-4 text-2xl font-bold text-ink">You&apos;re enrolled: payment being checked</h1>
+          <h1 className="mt-4 text-2xl font-bold text-ink">{done.paid ? "You're enrolled and paid" : <>You&apos;re enrolled: payment being checked</>}</h1>
           <p className="mt-2 text-sm text-ink-muted">
-            Reference <b className="font-mono text-ink">{done.reference}</b>. We match your payment, usually within a few hours,
-            then email <b className="text-ink">{done.email}</b>. Your course opens as soon as it&apos;s confirmed.
+            Reference <b className="font-mono text-ink">{done.reference}</b>. {done.paid
+              ? <>Thank you: your course is open and we&apos;ve emailed <b className="text-ink">{done.email}</b> a receipt.</>
+              : <>We match your payment, usually within a few hours,
+            then email <b className="text-ink">{done.email}</b>. Your course opens as soon as it&apos;s confirmed.</>}
           </p>
           <div className="mx-auto mt-5 max-w-sm rounded-xl border border-brand-200 bg-brand-50/60 p-4 text-left text-sm">
             <p className="font-semibold text-ink">Your Notenix login</p>
@@ -144,6 +165,10 @@ export default function Maths2027Enrol() {
 
         <div className="card space-y-4 p-6">
           <h2 className="flex items-center gap-2 font-semibold text-ink"><Landmark size={16} /> 3. Pay {price}</h2>
+          {onlineOn && <PayMethodChoice value={method} onChange={setMethod} country={country} />}
+          {online ? (
+            <p className="text-sm text-ink-muted">After you press the button below, a secure Razorpay window opens to take the payment. We never see your card details.</p>
+          ) : (<>
           {payLink && <PayLink href={payLink} label={`Pay ${local ? "by card" : `${gbp} now`}`}
             hint={local ? `Card or Apple/Google Pay through Wise. Charged as ${gbp}; your bank converts it.` : undefined} />}
           {payLink && shown.length > 0 && <p className="text-xs font-medium uppercase tracking-wide text-ink-subtle">Or pay by bank transfer</p>}
@@ -165,7 +190,7 @@ export default function Maths2027Enrol() {
               {a.note && <p className="text-xs text-ink-subtle">{a.note}</p>}
             </div>
           ))}
-          <p className="text-xs text-ink-muted">Pay exactly {price}, then fill in the details below so we can match your payment.</p>
+          <p className="text-xs text-ink-muted">Pay exactly {bankPrice}, then fill in the details below so we can match your payment.</p>
           <div className="grid gap-4 sm:grid-cols-2">
             {shown.length > 1 && (
               <Field label="Account you paid into">
@@ -179,6 +204,7 @@ export default function Maths2027Enrol() {
               <Input value={form.payer_note} onChange={set("payer_note")} placeholder="e.g. HSBC, ref 48213" />
             </Field>
           </div>
+          </>)}
         </div>
 
         <label className="flex items-start gap-2 text-sm text-ink-muted">
@@ -187,9 +213,9 @@ export default function Maths2027Enrol() {
             and predicted grades are estimates.</span>
         </label>
         {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        <Button type="submit" loading={busy} disabled={info.closed} className="w-full"><Lock size={15} /> I&apos;ve paid {price} · enrol me</Button>
+        <Button type="submit" loading={busy} disabled={info.closed} className="w-full"><Lock size={15} /> {online ? <>Enrol and pay {price}</> : <>I&apos;ve paid {price} · enrol me</>}</Button>
         <p className="flex items-center justify-center gap-1.5 text-xs text-ink-muted">
-          <ShieldCheck size={13} /> We never ask for card numbers or bank passwords.
+          <ShieldCheck size={13} /> {online ? "Payments are processed securely by Razorpay." : "We never ask for card numbers or bank passwords."}
         </p>
       </form>
     </PageContainer>

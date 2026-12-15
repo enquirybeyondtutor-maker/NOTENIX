@@ -326,11 +326,39 @@ class Payment(Base):
     payer_note: Mapped[str | None] = mapped_column(Text, nullable=True)       # transfer id, amount sent…
     payer_dob: Mapped[str | None] = mapped_column(String(10), nullable=True)  # YYYY-MM-DD; Wise sometimes asks for it
     payer_country: Mapped[str | None] = mapped_column(String(60), nullable=True)  # payer's country of residence
-    status: Mapped[str] = mapped_column(String(20), default="claimed", index=True)  # claimed | confirmed | rejected
+    # claimed | confirmed | rejected, and for online payments: online_pending (checkout started,
+    # not paid yet; an admin can't confirm it) -> online_paying (being settled) -> confirmed
+    status: Mapped[str] = mapped_column(String(20), default="claimed", index=True)
     course: Mapped[str | None] = mapped_column(String(60), nullable=True)   # purpose "course": which course it buys
+    gateway_order_id: Mapped[str | None] = mapped_column(String(40), nullable=True, index=True)   # Razorpay order_...
+    gateway_payment_id: Mapped[str | None] = mapped_column(String(40), nullable=True)            # Razorpay pay_...
+    # The GBP list price when an online payment was charged in the payer's own currency instead
+    # (amount/currency then hold what was charged). Code that reads a plan from the price uses this.
+    price_gbp: Mapped[float | None] = mapped_column(Float, nullable=True)
     reviewed_by: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True)
     reviewed_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+# Every checkout saves a Payment with the payer's chosen method in paid_via. When that is the
+# online option, the row starts as online_pending instead of claimed: nothing has been paid yet,
+# so it stays out of the admin's "payments to check" until Razorpay confirms it.
+ONLINE_VIA = "Online (Razorpay)"
+
+
+def is_online(paid_via: str | None) -> bool:
+    return (paid_via or "").startswith(ONLINE_VIA)
+
+
+from sqlalchemy import event as _event  # noqa: E402
+
+
+@_event.listens_for(Payment, "before_insert")
+def _online_starts_pending(mapper, connection, target):
+    if is_online(target.paid_via) and (target.status in (None, "claimed")):
+        target.status = "online_pending"
+        from services.email import skip_payment_alert
+        skip_payment_alert()
 
 
 # ─────────────────────────────────────────────────────────────────────────────

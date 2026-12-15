@@ -341,6 +341,9 @@ async def migrate_note_kinds():
             await conn.execute(text("ALTER TABLE payments ADD COLUMN IF NOT EXISTS course VARCHAR(60)"))
             await conn.execute(text("ALTER TABLE payments ADD COLUMN IF NOT EXISTS payer_dob VARCHAR(10)"))
             await conn.execute(text("ALTER TABLE payments ADD COLUMN IF NOT EXISTS payer_country VARCHAR(60)"))
+            await conn.execute(text("ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway_order_id VARCHAR(40)"))
+            await conn.execute(text("ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway_payment_id VARCHAR(40)"))
+            await conn.execute(text("ALTER TABLE payments ADD COLUMN IF NOT EXISTS price_gbp FLOAT"))
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS sat_since TIMESTAMP"))
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS sat_test_date VARCHAR(10)"))
             await conn.execute(text("ALTER TABLE users ADD COLUMN IF NOT EXISTS sat_target INTEGER"))
@@ -408,3 +411,8 @@ async def migrate_note_kinds():
                 await conn.execute(text("ALTER TABLE payments ADD COLUMN payer_dob VARCHAR(10)"))
             if "payer_country" not in pcols:
                 await conn.execute(text("ALTER TABLE payments ADD COLUMN payer_country VARCHAR(60)"))
+            for col in ("gateway_order_id", "gateway_payment_id"):
+                if col not in pcols:
+                    await conn.execute(text(f"ALTER TABLE payments ADD COLUMN {col} VARCHAR(40)"))
+            if "price_gbp" not in pcols:
+                await conn.execute(text("ALTER TABLE payments ADD COLUMN price_gbp FLOAT"))

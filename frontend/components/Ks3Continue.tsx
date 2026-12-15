@@ -8,6 +8,9 @@ import { Input, Select, Field } from "@/components/ui/Input";
 import { type Account, useCountry, pickAccounts, countryName } from "@/lib/country";
 import { type Ks3Info, type Ks3Price, KS3_FALLBACK, KS3_EXTRA_SUBJECTS, loadKs3Info, ks3Years, ks3Tier, useOfferCountdown } from "@/lib/ks3Pricing";
 import PayerDetailsFields from "@/components/PayerDetailsFields";
+import PayMethodChoice, { type PayMethod } from "@/components/PayMethodChoice";
+import FinishOnlinePay from "@/components/FinishOnlinePay";
+import { ONLINE_VIA, useOnlinePay, payOnline, payError, onlineCurrency } from "@/lib/razorpay";
 
 type Price = Ks3Price;
 
@@ -31,8 +34,11 @@ export default function Ks3Continue({ track }: { track?: "us" | "on" }) {
   const [form, setForm] = useState({ login_id: "", password: "", extra_subject: "", paid_via: "", payer_name: "", payer_note: "", payer_dob: "", payer_country: "" });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ reference: string } | null>(null);
+  const [done, setDone] = useState<{ reference: string; online?: boolean; paid?: boolean } | null>(null);
   const country = useCountry();
+  const onlineOn = useOnlinePay();
+  const [method, setMethod] = useState<PayMethod>("online");
+  const online = onlineOn && method === "online";
   const countdown = useOfferCountdown(info?.offer ? info.offer_until : null);
 
   useEffect(() => {
@@ -58,7 +64,9 @@ export default function Ks3Continue({ track }: { track?: "us" | "on" }) {
   const priceOf = (a?: Account): Price => pick(info.prices[(a?.currency || "GBP").toUpperCase()]) || gbpPrice;
   const chosen = shown.find((a) => a.label === form.paid_via) || shown[0];
   const fallback = (G && pick(info.prices[G.currency])) || gbpPrice;
-  const price = local ? priceOf(chosen) : fallback;
+  // Online, the price is in the payer's own currency when we have a price table for it.
+  const onlineRow = info.prices[onlineCurrency(country)];
+  const price = online && onlineRow ? (pick(onlineRow) || fallback) : local ? priceOf(chosen) : fallback;
   const shownRow = local ? info.prices[(chosen?.currency || "GBP").toUpperCase()] : (G ? info.prices[G.currency] : info.gbp);
   const product = G ? G.product : "Notenix KS3";
 
@@ -68,24 +76,37 @@ export default function Ks3Continue({ track }: { track?: "us" | "on" }) {
     setError("");
     try {
       const { extra_subject, ...rest } = form;
-      const { data } = await paymentsAPI.ks3Checkout({ ...rest, currency: price.currency, ...(G ? {} : { extra_subject }) });
-      setDone({ reference: data.reference });
+      const { data } = await paymentsAPI.ks3Checkout({ ...rest, ...(online ? { paid_via: ONLINE_VIA, payer_note: "" } : {}),
+        currency: price.currency, ...(G ? {} : { extra_subject }) });
+      setDone({ reference: data.reference, online });
+      if (online && (await payOnline(data.reference, country)) === "paid") setDone({ reference: data.reference, online, paid: true });
     } catch (err: any) {
-      setError(err.response?.data?.detail || "Couldn't send that. Please try again.");
+      setError(payError(err, "Couldn't send that. Please try again."));
     } finally {
       setBusy(false);
     }
   };
+
+  if (done && done.online && !done.paid) {
+    return (
+      <PageContainer className="max-w-xl">
+        <FinishOnlinePay reference={done.reference} price={price.label} what={`${product} for a full year`} country={country}
+          onPaid={() => setDone({ ...done, paid: true })} />
+      </PageContainer>
+    );
+  }
 
   if (done) {
     return (
       <PageContainer className="max-w-xl">
         <div className="card p-8 text-center">
           <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600"><CheckCircle2 size={28} /></span>
-          <h1 className="mt-4 text-2xl font-bold text-ink">Thank you! We&apos;re checking your payment</h1>
+          <h1 className="mt-4 text-2xl font-bold text-ink">{done.paid ? "Payment complete" : <>Thank you! We&apos;re checking your payment</>}</h1>
           <p className="mt-2 text-sm text-ink-muted">
-            Reference <b className="font-mono text-ink">{done.reference}</b>. We match it to our bank account, usually within a few hours,
-            then email you. {product} then switches on for a full year, and all results so far are kept.
+            Reference <b className="font-mono text-ink">{done.reference}</b>. {done.paid
+              ? <>Thank you: {product} is now on for a full year, all results so far are kept, and we&apos;ve emailed your receipt.</>
+              : <>We match it to our bank account, usually within a few hours,
+            then email you. {product} then switches on for a full year, and all results so far are kept.</>}
           </p>
           <Button href="/login" className="mt-6">Go to sign in</Button>
         </div>
@@ -140,6 +161,10 @@ export default function Ks3Continue({ track }: { track?: "us" | "on" }) {
 
         <div className="card space-y-4 p-6">
           <h2 className="flex items-center gap-2 font-semibold text-ink"><Landmark size={16} /> 2. Pay {price.label}</h2>
+          {onlineOn && <PayMethodChoice value={method} onChange={setMethod} country={country} />}
+          {online ? (
+            <Field label="Name of the person paying"><Input required value={form.payer_name} onChange={set("payer_name")} placeholder="e.g. R Patel" /></Field>
+          ) : (<>
           {shown.length === 0 ? (
             <p className="rounded-lg bg-slate-50 p-4 text-sm text-ink-muted">Bank details aren&apos;t set up yet. Reply to any Notenix email and we&apos;ll send them.</p>
           ) : (
@@ -174,12 +199,14 @@ export default function Ks3Continue({ track }: { track?: "us" | "on" }) {
               <Input value={form.payer_note} onChange={set("payer_note")} placeholder="e.g. Barclays, ref 48213" />
             </Field>
           </div>
+          </>)}
         </div>
 
         {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        <Button type="submit" loading={busy} className="w-full"><Lock size={15} /> I&apos;ve paid {price.label}</Button>
+        <Button type="submit" loading={busy} className="w-full"><Lock size={15} /> {online ? <>Pay {price.label} now</> : <>I&apos;ve paid {price.label}</>}</Button>
         <p className="flex items-center justify-center gap-1.5 text-xs text-ink-muted">
-          <ShieldCheck size={13} /> We never ask for card numbers or bank passwords. The year starts when we confirm your payment.
+          <ShieldCheck size={13} /> {online ? "Payments are processed securely by Razorpay. The year starts as soon as you've paid."
+            : "We never ask for card numbers or bank passwords. The year starts when we confirm your payment."}
         </p>
       </form>
     </PageContainer>

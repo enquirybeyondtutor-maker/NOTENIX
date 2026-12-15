@@ -490,9 +490,22 @@ async def send_notice(to_email: str, subject: str, heading: str, body_html: str,
     await _deliver(to_email, subject, html, text + T.text_footer())
 
 
+# Set (for the current request only) when a checkout saves an online Razorpay payment: there is
+# nothing to check yet, so that request's "Payment to check" alert is not sent. Razorpay's own
+# confirmation sends a "Paid online" alert instead (routers/razorpay.py).
+import contextvars as _cv
+_skip_payment_alert: _cv.ContextVar[bool] = _cv.ContextVar("skip_payment_alert", default=False)
+
+
+def skip_payment_alert() -> None:
+    _skip_payment_alert.set(True)
+
+
 async def notify_admins(subject: str, text: str, path: str, rows: list[tuple[str, str]] | None = None) -> None:
     """Best-effort alert to everyone in ADMIN_EMAILS, with an optional summary table.
     Payment alerts ("Payment to check: ...") also go to PAYMENT_ALERT_EMAILS."""
+    if subject.startswith("Payment to check") and _skip_payment_alert.get():
+        return
     emails = [e.strip() for e in (settings.admin_emails or "").split(",") if e.strip()]
     if subject.startswith("Payment to check"):
         emails += [e.strip() for e in (settings.payment_alert_emails or "").split(",") if e.strip()]

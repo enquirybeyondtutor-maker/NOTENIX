@@ -13,11 +13,13 @@ import PayLink from "@/components/PayLink";
 import { type Account, useCountry, useRates, pickAccounts, priceFor, countryName } from "@/lib/country";
 import PayerDetailsFields from "@/components/PayerDetailsFields";
 import NotenixIdPreview from "@/components/NotenixIdPreview";
+import PayMethodChoice, { type PayMethod } from "@/components/PayMethodChoice";
+import { ONLINE_VIA, useOnlinePay, payOnline, payError, onlinePrice } from "@/lib/razorpay";
 
 // One course a year for students outside Beyond Tutors: GCSE £99 a subject, all four GCSEs £349
 // (?course=gcse-bundle), SAT £99, anything else £149. The backend prices the chosen course.
-// Payment is by card (Wise link, £149 courses only) or bank transfer: the student tells us here,
-// and an admin confirms it in /admin/requests, which switches the course on for a year.
+// Payment is online through Razorpay (switched on as soon as it's paid), or by Wise card link /
+// bank transfer: the student tells us here, and an admin confirms it in /admin/requests.
 
 const BUNDLE = "gcse-bundle";
 const BUNDLE_NAME = "GCSE Maths, Biology, Chemistry and Physics";
@@ -37,9 +39,23 @@ export default function RevisionCheckout() {
   const [catalogue, setCatalogue] = useState<Course[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState<{ reference: string; login_id?: string; signed_in?: boolean } | null>(null);
+  const [done, setDone] = useState<{ reference: string; login_id?: string; signed_in?: boolean; online?: boolean; paid?: boolean } | null>(null);
   const country = useCountry();
   const rates = useRates();
+  const onlineOn = useOnlinePay();
+  const [method, setMethod] = useState<PayMethod>("online");
+  const online = onlineOn && method === "online";
+
+  const openPayment = async (reference: string) => {
+    setBusy(true); setError("");
+    try {
+      if ((await payOnline(reference, country)) === "paid") setDone((d) => d && { ...d, paid: true });
+    } catch (err) {
+      setError(payError(err));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   useEffect(() => {
     const qs = new URLSearchParams(window.location.search);
@@ -67,9 +83,13 @@ export default function RevisionCheckout() {
     if (!form.course) { setError("Please choose your course."); return; }
     setBusy(true); setError("");
     try {
-      const { data } = await paymentsAPI.revisionCheckout(form);
+      const { data } = await paymentsAPI.revisionCheckout(online
+        ? { ...form, paid_via: ONLINE_VIA, payer_name: form.payer_name || form.full_name, payer_note: "" }
+        : form);
       if (data.access_token) saveAuth(data.access_token, data.user);   // the course is open on a trial already
-      setDone({ reference: data.reference, login_id: data.login_id, signed_in: !!data.access_token });
+      setDone({ reference: data.reference, login_id: data.login_id, signed_in: !!data.access_token, online });
+      setBusy(false);
+      if (online) await openPayment(data.reference);
     } catch (err: any) {
       setError(err.response?.data?.detail || "Couldn't send that. Please try again.");
     } finally {
@@ -88,19 +108,39 @@ export default function RevisionCheckout() {
   const gbpPrice = `${info.currency === "GBP" ? "£" : info.currency + " "}${info.price}`;
   // Only the visitor's own country's account (else the GBP ones), priced in its currency.
   const { shown, local } = pickAccounts(info.accounts, country);
-  const price = local ? priceFor(info.price, shown[0], rates) : gbpPrice;
+  const bankPrice = local ? priceFor(info.price, shown[0], rates) : gbpPrice;
+  const price = online && info.currency === "GBP" ? onlinePrice(info.price, country, rates) : bankPrice;
+
+  if (done && done.online && !done.paid) {
+    return (
+      <PageContainer className="max-w-xl">
+        <div className="card p-8 text-center">
+          <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-brand-50 text-brand-600"><Lock size={26} /></span>
+          <h1 className="mt-4 text-2xl font-bold text-ink">Finish paying {price}</h1>
+          <p className="mt-2 text-sm text-ink-muted">
+            Your account is ready but the payment isn&apos;t finished yet. Open the secure payment window to pay by
+            card{country === "IN" ? ", UPI or netbanking" : ""}; {courseName || "your course"} switches on for a year as soon as it&apos;s paid.
+          </p>
+          {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+          <Button onClick={() => openPayment(done.reference)} loading={busy} className="mt-6 w-full"><Lock size={15} /> Pay {price} now</Button>
+          <p className="mt-3 text-xs text-ink-muted">Reference <b className="font-mono">{done.reference}</b>. Prefer bank transfer? Email support@notenix.com with this reference.</p>
+        </div>
+      </PageContainer>
+    );
+  }
 
   if (done) {
     return (
       <PageContainer className="max-w-xl">
         <div className="card p-8 text-center">
           <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-emerald-50 text-emerald-600"><CheckCircle2 size={28} /></span>
-          <h1 className="mt-4 text-2xl font-bold text-ink">Payment received for checking</h1>
+          <h1 className="mt-4 text-2xl font-bold text-ink">{done.paid ? "Payment complete" : "Payment received for checking"}</h1>
           <p className="mt-2 text-sm text-ink-muted">
-            Reference <b className="font-mono text-ink">{done.reference}</b>. We match it to our bank account, usually within a few hours,
-            then email you. {done.signed_in
+            Reference <b className="font-mono text-ink">{done.reference}</b>. {done.paid
+              ? <>Thank you: {courseName || "your course"} {form.course === BUNDLE ? "are" : "is"} now on for a year, and we&apos;ve emailed your receipt to {form.email}.</>
+              : <>We match it to our bank account, usually within a few hours, then email you. {done.signed_in
               ? <>You can start {courseName || "your course"} now; it becomes a full year as soon as the payment is confirmed.</>
-              : <>{courseName || "Your course"} {form.course === BUNDLE ? "switch" : "switches"} on for a year as soon as it&apos;s confirmed.</>}
+              : <>{courseName || "Your course"} {form.course === BUNDLE ? "switch" : "switches"} on for a year as soon as it&apos;s confirmed.</>}</>}
           </p>
           {done.login_id && (
             <div className="mx-auto mt-5 max-w-sm rounded-xl border border-brand-200 bg-brand-50/60 p-4 text-left text-sm">
@@ -108,7 +148,7 @@ export default function RevisionCheckout() {
               <p className="mt-2 text-ink-muted">User ID</p>
               <p className="font-mono text-base font-semibold text-ink">{done.login_id}</p>
               <p className="mt-2 text-ink-muted">Password: the one you just chose.</p>
-              <p className="mt-2 text-xs text-ink-muted">Save this user ID: you sign in with it, not your email. It&apos;s also in the confirmation we email to {form.email} once your payment is checked.</p>
+              <p className="mt-2 text-xs text-ink-muted">Save this user ID: you sign in with it, not your email. It&apos;s also in the confirmation we email to {form.email}{done.paid ? "" : " once your payment is checked"}.</p>
             </div>
           )}
           {done.signed_in
@@ -158,6 +198,12 @@ export default function RevisionCheckout() {
 
         <div className="card space-y-4 p-6">
           <h2 className="flex items-center gap-2 font-semibold text-ink"><Landmark size={16} /> 2. Pay {price}</h2>
+          {onlineOn && <PayMethodChoice value={method} onChange={setMethod} country={country} />}
+          {online ? (
+            <p className="text-sm text-ink-muted">
+              After you press the button below, a secure Razorpay window opens to take the payment. We never see your card details.
+            </p>
+          ) : (<>
           {info.pay_link && <PayLink href={info.pay_link} label={`Pay ${local ? "by card" : `${price} now`}`}
             hint={local ? `Card or Apple/Google Pay through Wise. Charged as ${gbpPrice}; your bank converts it.` : undefined} />}
           {info.pay_link && shown.length > 0 && (
@@ -183,7 +229,7 @@ export default function RevisionCheckout() {
               </div>
             ))
           )}
-          <p className="text-xs text-ink-muted">Pay exactly {price}, then fill in the details below so we can match your payment.</p>
+          <p className="text-xs text-ink-muted">Pay exactly {bankPrice}, then fill in the details below so we can match your payment.</p>
           <div className="grid gap-4 sm:grid-cols-2">
             {shown.length > 1 && (
               <Field label="Account you paid into">
@@ -199,12 +245,15 @@ export default function RevisionCheckout() {
               <Input value={form.payer_note} onChange={set("payer_note")} placeholder="e.g. Barclays, ref 48213" />
             </Field>
           </div>
+          </>)}
         </div>
 
         {error && <p className="rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        <Button type="submit" loading={busy} className="w-full"><Lock size={15} /> I&apos;ve paid {price} · create my account</Button>
+        <Button type="submit" loading={busy} className="w-full"><Lock size={15} /> {online ? <>Create my account and pay {price}</> : <>I&apos;ve paid {price} · create my account</>}</Button>
         <p className="flex items-center justify-center gap-1.5 text-xs text-ink-muted">
-          <ShieldCheck size={13} /> We never ask for card numbers or bank passwords. You can start your course straight away; it becomes a full year once we confirm your payment.
+          <ShieldCheck size={13} /> {online
+            ? "Payments are processed securely by Razorpay. Your course switches on for a year as soon as you've paid."
+            : "We never ask for card numbers or bank passwords. You can start your course straight away; it becomes a full year once we confirm your payment."}
         </p>
       </form>
     </PageContainer>

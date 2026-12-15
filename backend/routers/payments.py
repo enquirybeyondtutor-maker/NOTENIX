@@ -460,20 +460,27 @@ async def review(payment_id: int, data: ReviewIn, admin: User = Depends(require_
     if not p:
         raise HTTPException(404, "Payment not found")
     if p.status != "claimed":
-        raise HTTPException(400, f"Payment already {p.status}.")
+        raise HTTPException(400, "This payment is waiting for the payer to finish paying online." if p.status == "online_pending"
+                            else f"Payment already {p.status}.")
+    return await settle(p, data.approve, db, reviewer_id=admin.id)
+
+
+async def settle(p: Payment, approve: bool, db: AsyncSession, reviewer_id: int | None = None) -> dict:
+    """Confirm or reject a payment and do everything that follows: switch on what was bought and
+    email the payer. Used by the admin's review and by Razorpay's automatic confirmation."""
     user = (await db.execute(select(User).where(User.id == p.user_id))).scalar_one()
     req = None
     if p.request_id:
         req = (await db.execute(select(TestRequest).where(TestRequest.id == p.request_id))).scalar_one_or_none()
 
-    p.status = "confirmed" if data.approve else "rejected"
-    p.reviewed_by, p.reviewed_at = admin.id, datetime.utcnow()
-    if data.approve and p.purpose == "pro":
+    p.status = "confirmed" if approve else "rejected"
+    p.reviewed_by, p.reviewed_at = reviewer_id, datetime.utcnow()
+    if approve and p.purpose == "pro":
         start = max(datetime.utcnow(), user.pro_until or datetime.utcnow())
         user.plan, user.pro_until = "pro", start + timedelta(days=PRO_DAYS)
-    if data.approve and p.purpose == "revision" and not p.course:
+    if approve and p.purpose == "revision" and not p.course:
         user.access_kind, user.access_until = "paid", datetime.utcnow() + timedelta(days=settings.subscription_days)
-    if data.approve and (p.purpose == "course" or (p.purpose == "revision" and p.course)):
+    if approve and (p.purpose == "course" or (p.purpose == "revision" and p.course)):
         # One course for a year (renewing early adds the year on to the current end date).
         # A bundle payment switches on every course in the bundle.
         from services import tmua_series, maths_2027, eleven_series
@@ -486,7 +493,7 @@ async def review(payment_id: int, data: ReviewIn, admin: User = Depends(require_
         else:
             for c in (course_svc.bundle_courses(p.course) if course_svc.is_bundle(p.course) else [p.course]):
                 await course_svc.grant(user, c, "year", db, payment_id=p.id)
-    if not data.approve and p.purpose == "revision" and p.course:
+    if not approve and p.purpose == "revision" and p.course:
         # The trial that started at checkout ends now (kept, not deleted: a student with no
         # enrolments at all would be unrestricted).
         now = datetime.utcnow()
@@ -497,25 +504,25 @@ async def review(payment_id: int, data: ReviewIn, admin: User = Depends(require_
                 e.until = now
         await db.flush()
         course_svc.sync_access(user, await course_svc.enrolments(user.id, db))
-    if data.approve and p.purpose in ("annual", "doubt", "plus"):
+    if approve and p.purpose in ("annual", "doubt", "plus"):
         from services import doubt
         doubt.set_plan(user, p.purpose)
-    if data.approve and p.purpose == "ks3":
+    if approve and p.purpose == "ks3":
         now = datetime.utcnow()
         start = user.access_until if (user.access_kind == "paid" and user.access_until and user.access_until > now) else now
         user.access_kind, user.access_until = "paid", start + timedelta(days=settings.subscription_days)
-    if data.approve and p.purpose == unlock_svc.PURPOSE:
+    if approve and p.purpose == unlock_svc.PURPOSE:
         await unlock_svc.unlock_all(user, db)
     if req and req.status == "payment_claimed":
-        req.status = "open" if data.approve else "awaiting_payment"
+        req.status = "open" if approve else "awaiting_payment"
     await db.commit()
     from services import tmua_series
     is_series = p.course == tmua_series.KEY
-    if data.approve and is_series:
+    if approve and is_series:
         await tmua_series.sync_assignments(user, db)
     from services import eleven_series
     is_eleven = p.course == eleven_series.KEY
-    if data.approve and is_eleven:
+    if approve and is_eleven:
         await eleven_series.sync_assignments(user, db)
 
     course_label = course_svc.course_name(p.course) if p.course else None
@@ -547,14 +554,14 @@ async def review(payment_id: int, data: ReviewIn, admin: User = Depends(require_
                  "with the answers and explanations as soon as each paper is submitted.")
     from services import maths_2027
     if maths_2027.is_key(p.course):
-        period = ("for the next month" if float(p.amount) == maths_2027.MONTH_PRICE
+        period = ("for the next month" if maths_2027.is_month(p)
                   else "until the summer 2027 exams")
         extra = (f"{course_label} is now on {period}. Sign in at notenix.com: your topic tests are in Tests, "
                  "and a full mock paper opens every Sunday. Upload your working and a tutor marks it by Tuesday.")
     try:
         from services.welcome_guide import guide
-        await send_payment_result(user, data.approve, what, p.amount, p.currency, p.reference, extra,
-                                  guide=guide(user, p) if data.approve else None)
+        await send_payment_result(user, approve, what, p.amount, p.currency, p.reference, extra,
+                                  guide=guide(user, p) if approve else None)
     except Exception as ex:
         print(f"[payments] notice failed: {ex}")
     return _payment_row(p, user)
