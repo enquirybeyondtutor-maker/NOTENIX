@@ -35,7 +35,8 @@ const COLS = [
       { label: "Pricing", href: "/pricing" },
       { label: "Earn with Notenix", href: "/earn" },
       { label: "Sign in", href: "/login" },
-      { label: "Contact", href: "mailto:support@notenix.com" },
+      { label: "About us", href: "/about" },
+      { label: "Contact", href: "/contact" },
     ],
   },
 ];

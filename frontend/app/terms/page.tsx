@@ -6,7 +6,7 @@ import { legalEntity, operatorLine } from "@/lib/legal";
 
 export const metadata: Metadata = {
   title: "Terms of Use",
-  description: "The terms for using Notenix practice tests, Pro access and tutor-marked mock tests.",
+  description: "The terms for using Notenix practice tests, course plans, Ask a Tutor and tutor-marked mock tests.",
   alternates: { canonical: `${SITE}/terms` },
 };
 
@@ -14,14 +14,17 @@ export default function TermsPage() {
   return (
     <LegalPage
       title="Terms of use"
+      updated="15 December 2026"
       intro="These terms explain what Notenix provides, what you can expect from us and what we expect from you. By creating an account you agree to them."
     >
       <section>
         <h2>Who runs Notenix</h2>
         <p>
           Notenix is operated by {operatorLine}. Tutor-marked tests are marked by tutors from Beyond Tutors, which
-          is also run by {legalEntity.operator}. Contact us at <a href="mailto:support@notenix.com" className="text-brand-600 hover:underline">support@notenix.com</a>.
+          is also run by {legalEntity.operator}. Contact us at <a href="mailto:support@notenix.com" className="text-brand-600 hover:underline">support@notenix.com</a> or
+          on <a href={legalEntity.phoneHref} className="text-brand-600 hover:underline">{legalEntity.phone}</a>.
         </p>
+        <p>Registered address: {legalEntity.address}.</p>
         <p>GSTIN {legalEntity.gstin} · Udyam {legalEntity.udyam}</p>
         <p>Notenix is an independent practice service. It is not affiliated with or endorsed by any exam board or test provider.</p>
       </section>
@@ -29,19 +32,24 @@ export default function TermsPage() {
       <section>
         <h2>What you get</h2>
         <ul>
-          <li><b className="text-ink">Free account:</b> free sample questions, tests a teacher or tutor assigns to you, and your results and progress.</li>
-          <li><b className="text-ink">Pro:</b> a 30-day pass to the practice library and written-answer practice. Written answers are marked by a tutor, not by AI.</li>
-          <li><b className="text-ink">Tutor-marked tests:</b> you request a mock, our team assigns one to your account, you sit it online, and a tutor marks your written answers and adds feedback. The price, or the fact that it is currently free, is shown on the request form before you send it.</li>
+          <li><b className="text-ink">Free account:</b> free sample questions and diagnostics, tests a teacher or tutor assigns to you, and your results and progress.</li>
+          <li><b className="text-ink">Course plans:</b> access to a course&apos;s practice tests, topic drills, notes and progress reports for the period you pay for, usually 12 months (for example GCSE, SAT, IGCSE, A-Level, TMUA, ESAT, TARA, HSC, VCE, QCE, WACE or NCEA).</li>
+          <li><b className="text-ink">KS3 and other parent plans:</b> regular timed tests, notes, homework help and progress reports for parents, for the year or month you pay for. These start with a free trial.</li>
+          <li><b className="text-ink">Ask a Tutor:</b> step-by-step answers from a tutor to homework questions, up to the number of questions in your plan, for 30 days or a year.</li>
+          <li><b className="text-ink">Tutor-marked tests:</b> you request a mock, our team assigns one to your account, you sit it online, and a tutor marks your written answers and adds feedback. Written answers are marked by a tutor, not by AI. The price, or the fact that it is free, is shown before you send the request.</li>
         </ul>
+        <p>What each plan includes and costs is set out on our <Link href="/pricing" className="text-brand-600 hover:underline">pricing page</Link> and on the course page you buy from.</p>
       </section>
 
       <section>
         <h2>Payment and access</h2>
         <ul>
-          <li>Pro is paid by bank transfer. It is a one-off 30-day pass, not a subscription, and it never renews automatically.</li>
-          <li>Pro starts once we have confirmed your payment has arrived. Paying again while Pro is active adds another 30 days.</li>
-          <li>Prices are shown on the <Link href="/pricing" className="text-brand-600 hover:underline">pricing page</Link> and on the payment screen before you pay. Your bank may charge transfer or currency-conversion fees.</li>
-          <li>Cancellations and refunds are covered in our <Link href="/refunds" className="text-brand-600 hover:underline">refund policy</Link>.</li>
+          <li>Prices are shown on the pricing page and on the payment screen before you pay, in your local currency where we can.</li>
+          <li>You can pay by card, UPI or bank transfer, from any country. Card payments are handled by our payment provider; we never see or store your card details.</li>
+          <li>Every plan is a one-off payment for a fixed period. Nothing is a subscription and nothing renews automatically: when the period ends, access to the paid features stops unless you choose to pay again. Plans with a monthly price are paid one month at a time.</li>
+          <li>Access is switched on in your Notenix account as soon as your payment is confirmed: within 24 hours of the payment reaching us, and usually much sooner. See our <Link href="/shipping" className="text-brand-600 hover:underline">shipping and delivery policy</Link>.</li>
+          <li>Your bank may charge transfer or currency-conversion fees; these are not part of our price.</li>
+          <li>Cancellations and refunds are covered in our <Link href="/refunds" className="text-brand-600 hover:underline">cancellation and refund policy</Link>.</li>
         </ul>
       </section>
 

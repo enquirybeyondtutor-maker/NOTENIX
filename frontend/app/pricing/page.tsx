@@ -3,18 +3,7 @@ import { Button } from "@/components/ui/Button";
 import LocalPrice from "@/components/LocalPrice";
 import Ks3YearPrices from "@/components/Ks3YearPrices";
 
-const BOOK = "https://www.thebeyondtutors.com/book";
-
-const FEATURES = [
-  "Your own Notenix login (name@beyondtutors.com)",
-  "Homework and timed tests set by your tutor",
-  "Class notes from every lesson",
-  "Instant marking, grade estimates and progress reports",
-  "Per course: e.g. IGCSE Chemistry, A-Level Maths or TMUA",
-  "Add another course any time for the same yearly price",
-];
-
-// Yearly prices for students outside Beyond Tutors. Keep in step with backend/services/pricing.py
+// Yearly prices. Keep in step with backend/services/pricing.py
 // (GCSE_PRICES, GCSE_BUNDLE_PRICES, SAT_PRICES, KS3_PRICES / KS3_LIST_PRICES by year), config.revision_price and services/doubt.py.
 type Plan = {
   name: string; who: string; gbp: number; per: string; from?: boolean; tag?: string; ks3?: boolean;
@@ -107,15 +96,14 @@ export default function Pricing() {
           Simple yearly pricing
         </h1>
         <p className="mt-4 text-lg text-ink-muted">
-          Not with Beyond Tutors? From <LocalPrice gbp={99} /> a year: GCSE and SAT <LocalPrice gbp={99} />, other courses <LocalPrice gbp={149} />, all four GCSEs <LocalPrice gbp={349} />. Beyond Tutors students pay <LocalPrice gbp={49} /> a year per course.
+          From <LocalPrice gbp={99} /> a year: GCSE and SAT <LocalPrice gbp={99} />, other courses <LocalPrice gbp={149} />, all four GCSEs <LocalPrice gbp={349} />.
         </p>
       </div>
 
       <section id="all-prices" className="mx-auto mt-12 max-w-4xl scroll-mt-24">
-        <h2 className="text-2xl font-bold tracking-tight text-ink">Not with Beyond Tutors? Choose your plan</h2>
+        <h2 className="text-2xl font-bold tracking-tight text-ink">Choose your plan</h2>
         <p className="mt-2 text-sm text-ink-muted">
           The exact amount in your currency is shown before you pay, and nothing renews automatically.
-          Beyond Tutors students pay <LocalPrice gbp={49} /> a year per course instead, through their tuition invoice.
         </p>
         <div className="mt-6 grid gap-5 md:grid-cols-2">
           {PLANS.map((p) => (
@@ -146,31 +134,6 @@ export default function Pricing() {
               )}
             </div>
           ))}
-        </div>
-      </section>
-
-      <section className="mx-auto mt-16 max-w-4xl">
-        <h2 className="text-2xl font-bold tracking-tight text-ink">Already a Beyond Tutors student?</h2>
-        <p className="mt-2 text-sm text-ink-muted">Notenix comes with your tuition at a lower yearly price, added to your Beyond Tutors invoice.</p>
-        <div className="mt-6 max-w-xl">
-        <div className="card flex flex-col p-8">
-          <h3 className="text-lg font-semibold text-ink">Beyond Tutors students</h3>
-          <div className="mt-2 flex items-baseline gap-1">
-            <LocalPrice gbp={49} className="text-4xl font-bold text-ink" subClassName="text-sm text-ink-subtle" />
-            <span className="text-sm text-ink-subtle">/ year per course</span>
-          </div>
-          <p className="mt-1 text-sm text-ink-muted">
-            Paid once when you join Beyond Tutors, renewed each year. Your login is issued by our team.
-          </p>
-          <ul className="mt-6 flex-1 space-y-3">
-            {FEATURES.map((f) => (
-              <li key={f} className="flex items-start gap-2 text-sm text-ink-muted">
-                <Check size={16} className="mt-0.5 shrink-0 text-brand-600" /> {f}
-              </li>
-            ))}
-          </ul>
-          <Button href={BOOK} variant="secondary" className="mt-8 w-full">Join Beyond Tutors <ArrowRight size={16} /></Button>
-        </div>
         </div>
       </section>
 

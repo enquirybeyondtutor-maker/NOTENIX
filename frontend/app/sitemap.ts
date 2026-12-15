@@ -23,6 +23,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${SITE}/kent-grammar`, lastModified: now, changeFrequency: "monthly", priority: 0.8 },
     { url: `${SITE}/11-plus-mocks`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
     { url: `${SITE}/pricing`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
-    ...["terms", "privacy", "refunds"].map((p) => ({ url: `${SITE}/${p}`, lastModified: now, changeFrequency: "yearly" as const, priority: 0.2 })),
+    ...["terms", "privacy", "refunds", "shipping", "contact", "about"].map((p) => ({ url: `${SITE}/${p}`, lastModified: now, changeFrequency: "yearly" as const, priority: 0.2 })),
   ];
 }
