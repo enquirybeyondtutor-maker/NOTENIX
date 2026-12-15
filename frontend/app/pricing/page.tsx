@@ -2,10 +2,11 @@ import { Check, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import LocalPrice from "@/components/LocalPrice";
 import type { Plan as PricePlan } from "@/lib/country";
+import { MATHS27 } from "@/lib/maths2027";
 import Ks3YearPrices from "@/components/Ks3YearPrices";
 
 // Yearly prices. Keep in step with backend/services/pricing.py
-// (GCSE_PRICES, GCSE_BUNDLE_PRICES, SAT_PRICES, KS3_PRICES / KS3_LIST_PRICES by year), config.revision_price and services/doubt.py.
+// (GCSE_PRICES, services/maths_2027.py SEASON_PRICE / MONTH_PRICE, GCSE_BUNDLE_PRICES, SAT_PRICES, KS3_PRICES / KS3_LIST_PRICES by year), config.revision_price and services/doubt.py.
 type Plan = {
   name: string; who: string; gbp: number; plan?: PricePlan; per: string; from?: boolean; tag?: string; ks3?: boolean;
   includes: string[]; pay: string; cta: string; href: string; more?: { label: string; href: string };
@@ -16,6 +17,7 @@ const PLANS: Plan[] = [
     name: "GCSE, one subject", who: "Year 10 and 11 students taking GCSE Maths, Biology, Chemistry or Physics (AQA, Edexcel, OCR).",
     gbp: 99, plan: "gcse", per: "/ year",
     includes: [
+      "Self-study: you practise, Notenix marks it instantly",
       "Free diagnostic test with a 9–1 grade estimate and a skill map",
       "Topic drills for every skill, with worked explanations",
       "Two full practice papers, timed and marked instantly",
@@ -29,12 +31,26 @@ const PLANS: Plan[] = [
     name: "GCSE, all four subjects", who: "Students taking GCSE Maths and the three separate sciences.",
     gbp: 349, plan: "bundle", per: "/ year", tag: "Save £47",
     includes: [
-      "Everything in the one-subject plan, for Maths, Biology, Chemistry and Physics",
+      "Self-study, like the one-subject plan, for Maths, Biology, Chemistry and Physics",
       "One payment unlocks all four courses at once",
       "£47 less than buying the four subjects one by one (£396)",
     ],
     pay: "One payment, 12 months of access to all four. Card or bank transfer, from any country.",
     cta: "Buy all four GCSEs", href: "/revision/checkout?course=gcse-bundle",
+  },
+  {
+    name: "Maths 2027 course (tutor-led)", who: "GCSE or IGCSE Maths students sitting the exams in summer 2027 who want a tutor to mark their work every week.",
+    gbp: MATHS27.seasonPrice, per: "/ season", tag: "Tutor-marked every week",
+    includes: [
+      "A full mock paper every Sunday, marked by a tutor with written feedback",
+      "A test on every topic of the course",
+      "Extra practice on the topics each mock shows are weak",
+      "A progress report for parents every month",
+      "Edexcel GCSE Maths (Higher) or Edexcel IGCSE Maths A (Higher)",
+    ],
+    pay: `One payment until the summer 2027 exams, or £${MATHS27.monthPrice} a month. Card or bank transfer.`,
+    cta: "Join GCSE Maths 2027", href: "/maths-2027/gcse",
+    more: { label: "Join IGCSE Maths 2027 instead", href: "/maths-2027/igcse" },
   },
   {
     name: "SAT", who: "Students preparing for the digital SAT, anywhere in the world.",
@@ -98,6 +114,7 @@ export default function Pricing() {
         </h1>
         <p className="mt-4 text-lg text-ink-muted">
           From <LocalPrice gbp={99} plan="gcse" /> a year: GCSE <LocalPrice gbp={99} plan="gcse" />, SAT <LocalPrice gbp={99} plan="sat" />, other courses <LocalPrice gbp={149} plan="normal" />, all four GCSEs <LocalPrice gbp={349} plan="bundle" />.
+          <br />Want a tutor to mark a mock every week? The GCSE or IGCSE Maths 2027 course is <LocalPrice gbp={MATHS27.seasonPrice} /> for the season.
         </p>
       </div>
 
