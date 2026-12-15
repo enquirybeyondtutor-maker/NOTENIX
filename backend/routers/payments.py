@@ -195,6 +195,13 @@ async def gbp_rates() -> dict[str, float]:
     return rates
 
 
+@router.get("/price-tables")
+async def price_tables():
+    """Fixed prices per currency (GCSE, GCSE bundle, SAT, other courses, Ask a Tutor) for the pricing page."""
+    from services import pricing
+    return pricing.all_tables()
+
+
 @router.get("/fx")
 async def fx():
     return {"base": "GBP", "rates": await gbp_rates()}
@@ -230,6 +237,8 @@ async def revision_checkout_info(course: str | None = None):
     p = _public_price(course if _known_course(course) else None)
     return {"accounts": payment_accounts(), "price": p["amount"], "currency": p["currency"],
             "standard_price": pricing.normal_for_currency(p["currency"])["amount"], "days": settings.subscription_days,
+            # This course's fixed price in each currency: shown, and charged online, instead of GBP converted.
+            "local_prices": pricing.public_table(course if _known_course(course) else None),
             "course_name": course_svc.course_name(course) if _known_course(course) else None,
             # Wise card links are fixed-amount, one per price; no link for a price -> bank transfer only.
             "pay_link": {settings.revision_price: settings.revision_pay_link, 99: settings.pay_link_99,

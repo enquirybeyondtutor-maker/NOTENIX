@@ -33,7 +33,7 @@ function startHref(course: string): string {
 }
 
 export default function RevisionCheckout() {
-  const [info, setInfo] = useState<{ accounts: Account[]; price: number; currency: string; pay_link?: string; standard_price?: number } | null>(null);
+  const [info, setInfo] = useState<{ accounts: Account[]; price: number; currency: string; pay_link?: string; standard_price?: number; local_prices?: Record<string, number> } | null>(null);
   const [returnTo, setReturnTo] = useState<string | null>(null);
   const [form, setForm] = useState({ course: "", full_name: "", email: "", password: "", paid_via: "", payer_name: "", payer_note: "", payer_dob: "", payer_country: "" });
   const [catalogue, setCatalogue] = useState<Course[]>([]);
@@ -108,8 +108,8 @@ export default function RevisionCheckout() {
   const gbpPrice = `${info.currency === "GBP" ? "£" : info.currency + " "}${info.price}`;
   // Only the visitor's own country's account (else the GBP ones), priced in its currency.
   const { shown, local } = pickAccounts(info.accounts, country);
-  const bankPrice = local ? priceFor(info.price, shown[0], rates) : gbpPrice;
-  const price = online && info.currency === "GBP" ? onlinePrice(info.price, country, rates) : bankPrice;
+  const bankPrice = local ? priceFor(info.price, shown[0], rates, info.local_prices) : gbpPrice;
+  const price = online && info.currency === "GBP" ? onlinePrice(info.price, country, rates, info.local_prices) : bankPrice;
 
   if (done && done.online && !done.paid) {
     return (
@@ -218,8 +218,8 @@ export default function RevisionCheckout() {
                   <p className="text-sm font-semibold text-ink">{a.label}</p>
                   {local && <span className="rounded-full bg-brand-600 px-2.5 py-0.5 text-[11px] font-semibold text-white">For {countryName(country)}</span>}
                 </div>
-                {local && <p className="text-sm text-ink">Send <b>{priceFor(info.price, a, rates)}</b></p>}
-                {a.pay_link && <PayLink href={a.pay_link} label={`Pay ${priceFor(info.price, a, rates)} now`} />}
+                {local && <p className="text-sm text-ink">Send <b>{priceFor(info.price, a, rates, info.local_prices)}</b></p>}
+                {a.pay_link && <PayLink href={a.pay_link} label={`Pay ${priceFor(info.price, a, rates, info.local_prices)} now`} />}
                 <dl className="mt-2 grid grid-cols-[auto,1fr] gap-x-4 gap-y-1 text-sm">
                   {Object.entries(a.details).map(([k, v]) => (
                     <div key={k} className="contents"><dt className="text-ink-muted">{k}</dt><dd className="font-mono text-ink">{v}</dd></div>

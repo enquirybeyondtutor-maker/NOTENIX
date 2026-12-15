@@ -1,19 +1,20 @@
 import { Check, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import LocalPrice from "@/components/LocalPrice";
+import type { Plan as PricePlan } from "@/lib/country";
 import Ks3YearPrices from "@/components/Ks3YearPrices";
 
 // Yearly prices. Keep in step with backend/services/pricing.py
 // (GCSE_PRICES, GCSE_BUNDLE_PRICES, SAT_PRICES, KS3_PRICES / KS3_LIST_PRICES by year), config.revision_price and services/doubt.py.
 type Plan = {
-  name: string; who: string; gbp: number; per: string; from?: boolean; tag?: string; ks3?: boolean;
+  name: string; who: string; gbp: number; plan?: PricePlan; per: string; from?: boolean; tag?: string; ks3?: boolean;
   includes: string[]; pay: string; cta: string; href: string; more?: { label: string; href: string };
 };
 
 const PLANS: Plan[] = [
   {
     name: "GCSE, one subject", who: "Year 10 and 11 students taking GCSE Maths, Biology, Chemistry or Physics (AQA, Edexcel, OCR).",
-    gbp: 99, per: "/ year",
+    gbp: 99, plan: "gcse", per: "/ year",
     includes: [
       "Free diagnostic test with a 9–1 grade estimate and a skill map",
       "Topic drills for every skill, with worked explanations",
@@ -26,7 +27,7 @@ const PLANS: Plan[] = [
   },
   {
     name: "GCSE, all four subjects", who: "Students taking GCSE Maths and the three separate sciences.",
-    gbp: 349, per: "/ year", tag: "Save £47",
+    gbp: 349, plan: "bundle", per: "/ year", tag: "Save £47",
     includes: [
       "Everything in the one-subject plan, for Maths, Biology, Chemistry and Physics",
       "One payment unlocks all four courses at once",
@@ -37,7 +38,7 @@ const PLANS: Plan[] = [
   },
   {
     name: "SAT", who: "Students preparing for the digital SAT, anywhere in the world.",
-    gbp: 99, per: "/ year",
+    gbp: 99, plan: "sat", per: "/ year",
     includes: [
       "Full-length adaptive practice tests that work like the real digital SAT",
       "Score reports with your estimated SAT score and weakest skills",
@@ -50,7 +51,7 @@ const PLANS: Plan[] = [
   },
   {
     name: "Any other course", who: "IGCSE, A-Level, TMUA, ESAT, TARA, HSC, VCE, QCE, WACE and NCEA students.",
-    gbp: 149, per: "/ year per course",
+    gbp: 149, plan: "normal", per: "/ year per course",
     includes: [
       "Practice papers and topic questions for your course",
       "Revision notes and worksheets",
@@ -76,7 +77,7 @@ const PLANS: Plan[] = [
   },
   {
     name: "Ask a Tutor", who: "Any student stuck on homework who wants a tutor's step-by-step answer.",
-    gbp: 25, per: "/ 30 days", from: true,
+    gbp: 25, plan: "doubt", per: "/ 30 days", from: true,
     includes: [
       "30 days: up to 20 questions, answered step by step by a tutor (£25)",
       "Plus, 30 days: up to 50 questions and two live 30-minute calls with a tutor (£49)",
@@ -96,7 +97,7 @@ export default function Pricing() {
           Simple yearly pricing
         </h1>
         <p className="mt-4 text-lg text-ink-muted">
-          From <LocalPrice gbp={99} /> a year: GCSE and SAT <LocalPrice gbp={99} />, other courses <LocalPrice gbp={149} />, all four GCSEs <LocalPrice gbp={349} />.
+          From <LocalPrice gbp={99} plan="gcse" /> a year: GCSE <LocalPrice gbp={99} plan="gcse" />, SAT <LocalPrice gbp={99} plan="sat" />, other courses <LocalPrice gbp={149} plan="normal" />, all four GCSEs <LocalPrice gbp={349} plan="bundle" />.
         </p>
       </div>
 
@@ -115,7 +116,7 @@ export default function Pricing() {
               {p.ks3 ? <Ks3YearPrices /> : (
                 <div className="mt-2 flex flex-wrap items-baseline gap-1">
                   {p.from && <span className="text-sm text-ink-subtle">from</span>}
-                  <LocalPrice gbp={p.gbp} className="text-3xl font-bold text-ink" subClassName="text-xs text-ink-subtle" />
+                  <LocalPrice gbp={p.gbp} plan={p.plan} className="text-3xl font-bold text-ink" subClassName="text-xs text-ink-subtle" />
                   <span className="text-sm text-ink-subtle">{p.per}</span>
                 </div>
               )}

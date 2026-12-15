@@ -178,9 +178,9 @@ export default function RequestForm() {
       {needsSub ? (
         <div className="rounded-xl border border-brand-200 bg-brand-50 p-4 text-sm">
           <p className="font-semibold text-ink">You&apos;ve used your free test</p>
-          <p className="mt-1 text-ink-muted">Subscribe to keep requesting tests, or join Beyond Tutors, where Notenix is included.</p>
+          <p className="mt-1 text-ink-muted">Subscribe to keep requesting tests, or join Beyond Tutors and add Notenix at the Beyond Tutors price.</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button href="/revision/checkout" size="sm">Subscribe: £149 / year</Button>
+            <Button href="/revision/checkout" size="sm">Subscribe: from £99 / year</Button>
             <Button href="/pricing" variant="secondary" size="sm">See plans</Button>
           </div>
         </div>

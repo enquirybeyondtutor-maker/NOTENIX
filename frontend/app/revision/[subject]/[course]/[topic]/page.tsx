@@ -24,6 +24,15 @@ function courseName(subject: string, course: string) {
   return `${BOARDS[board] ?? title(board)} ${LEVELS[level] ?? title(level)} ${SUBJECTS[subject] ?? title(subject)}`;
 }
 
+// Notenix GCSE courses have their own price (£99, backend pricing.GCSE_PRICES); everything else
+// is the normal £149 a year (config.revision_price).
+const GCSE_SUBJECTS: Record<string, string> = { maths: "gcse-maths", mathematics: "gcse-maths", biology: "gcse-biology", chemistry: "gcse-chemistry", physics: "gcse-physics" };
+function notenixCourse(subject: string, course: string): { key: string | null; gbp: number } {
+  const level = course.split("-").slice(0, -1).join("-");
+  const key = level === "gcse" ? GCSE_SUBJECTS[subject] ?? null : null;
+  return { key, gbp: key ? 99 : 149 };
+}
+
 const PLAN_FEATURES = [
   "Notes, worksheets and topic questions for every topic",
   "GCSE and A-Level, all major boards",
@@ -32,6 +41,7 @@ const PLAN_FEATURES = [
 
 export default function RevisionResourcePage() {
   const { subject, course, topic } = useParams<{ subject: string; course: string; topic: string }>();
+  const plan = notenixCourse(subject, course);
   const [kind, setKind] = useState("notes");
   const [access, setAccess] = useState<"checking" | "none" | "live" | "ended">("checking");
   // Full resource pages, once written (backend/papers/<subject>-<course>-<topic>-<kind>).
@@ -120,11 +130,11 @@ export default function RevisionResourcePage() {
           <div className="mt-6 grid gap-6 md:grid-cols-2">
             <div className="card flex flex-col p-7">
               <h2 className="text-lg font-semibold text-ink">Notenix full access</h2>
-              <p className="mt-3"><span className="text-4xl font-bold text-ink">£149</span><span className="text-ink-muted"> / year</span></p>
+              <p className="mt-3"><span className="text-4xl font-bold text-ink">£{plan.gbp}</span><span className="text-ink-muted"> / year</span></p>
               <ul className="mt-5 flex-1 space-y-2.5 text-sm text-ink">
                 {PLAN_FEATURES.map((f) => <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-brand-600" />{f}</li>)}
               </ul>
-              <Button href={`/revision/checkout?returnTo=${encodeURIComponent(here)}`} variant="secondary" className="mt-7 w-full">Pay £149</Button>
+              <Button href={`/revision/checkout?${plan.key ? `course=${plan.key}&` : ""}returnTo=${encodeURIComponent(here)}`} variant="secondary" className="mt-7 w-full">Pay £{plan.gbp}</Button>
             </div>
             <div className="card relative flex flex-col p-7 ring-2 ring-brand-500">
               <span className="absolute -top-3 left-6 rounded-full bg-brand-600 px-3 py-1 text-xs font-bold text-white">Best value</span>

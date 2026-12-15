@@ -55,49 +55,50 @@ GCSE_BUNDLE_PRICES = {
 }
 
 
-def gcse_bundle_for_currency(currency: str | None) -> dict:
-    """Price of the four-subject GCSE bundle (GCSE_BUNDLE_PRICES env overrides the defaults)."""
-    p = dict(GCSE_BUNDLE_PRICES)
+def _with_override(defaults: dict, env_attr: str) -> dict[str, float]:
+    """A price table, or its JSON override from the Render env (e.g. GCSE_PRICES) when that is set."""
+    p = dict(defaults)
     try:
-        custom = json.loads(getattr(settings, "gcse_bundle_prices", "") or "{}")
+        custom = json.loads(getattr(settings, env_attr, "") or "{}")
         if isinstance(custom, dict) and custom:
             p = {k.upper(): float(v) for k, v in custom.items()}
     except Exception:
         pass
-    cur = (currency or "GBP").upper()
+    return p
+
+
+def gcse_table() -> dict[str, float]:
+    return _with_override(GCSE_PRICES, "gcse_prices")
+
+
+def gcse_bundle_table() -> dict[str, float]:
+    return _with_override(GCSE_BUNDLE_PRICES, "gcse_bundle_prices")
+
+
+def sat_table() -> dict[str, float]:
+    return _with_override(SAT_PRICES, "sat_prices")
+
+
+def _pick(p: dict[str, float], currency: str | None, fallback: str) -> dict:
+    cur = (currency or fallback).upper()
     if cur not in p:
-        cur = "GBP" if "GBP" in p else next(iter(p))
+        cur = fallback if fallback in p else next(iter(p))
     return {"currency": cur, "amount": p[cur], "label": label(cur, p[cur])}
+
+
+def gcse_bundle_for_currency(currency: str | None) -> dict:
+    """Price of the four-subject GCSE bundle (GCSE_BUNDLE_PRICES env overrides the defaults)."""
+    return _pick(gcse_bundle_table(), currency, "GBP")
 
 
 def gcse_for_currency(currency: str | None) -> dict:
     """Notenix GCSE yearly price per subject in this currency (GCSE_PRICES env overrides the defaults)."""
-    p = dict(GCSE_PRICES)
-    try:
-        custom = json.loads(getattr(settings, "gcse_prices", "") or "{}")
-        if isinstance(custom, dict) and custom:
-            p = {k.upper(): float(v) for k, v in custom.items()}
-    except Exception:
-        pass
-    cur = (currency or "GBP").upper()
-    if cur not in p:
-        cur = "GBP" if "GBP" in p else next(iter(p))
-    return {"currency": cur, "amount": p[cur], "label": label(cur, p[cur])}
+    return _pick(gcse_table(), currency, "GBP")
 
 
 def sat_for_currency(currency: str | None) -> dict:
     """Notenix SAT yearly price in this currency (SAT_PRICES env overrides the defaults)."""
-    p = dict(SAT_PRICES)
-    try:
-        custom = json.loads(getattr(settings, "sat_prices", "") or "{}")
-        if isinstance(custom, dict) and custom:
-            p = {k.upper(): float(v) for k, v in custom.items()}
-    except Exception:
-        pass
-    cur = (currency or "USD").upper()
-    if cur not in p:
-        cur = "USD" if "USD" in p else next(iter(p))
-    return {"currency": cur, "amount": p[cur], "label": label(cur, p[cur])}
+    return _pick(sat_table(), currency, "USD")
 
 
 def ks3_tier(year: int | None, track: str | None = None) -> int:
@@ -251,3 +252,36 @@ def for_currency(currency: str | None) -> dict:
 
 def options() -> list[dict]:
     return [{**for_currency(c), "region": NAMES.get(c, c)} for c in prices()]
+
+
+# ── One price per currency everywhere ─────────────────────────────────────────
+# The public checkout saves its payment in GBP. Paying online in another currency, or reading the
+# pricing page there, must give the fixed local price from these tables, not GBP at today's rate.
+
+def public_table(course: str | None) -> dict[str, float]:
+    """The per-currency price table a student outside Beyond Tutors pays for this course a year."""
+    from services import courses as course_svc
+    from routers.courses import GCSE_COURSES
+    if course == "sat":
+        return sat_table()
+    if course and course_svc.is_bundle(course):
+        return gcse_bundle_table()
+    if course in GCSE_COURSES:
+        return gcse_table()
+    return normal_prices()
+
+
+def local_price(course: str | None, gbp_amount: float, currency: str) -> float | None:
+    """The fixed price in `currency` for this course, if `gbp_amount` is its standard GBP price
+    (a discounted or Beyond Tutors amount has no fixed local price: None)."""
+    t = public_table(course)
+    if currency.upper() not in t or abs(float(t.get("GBP", -1)) - float(gbp_amount)) > 0.001:
+        return None
+    return float(t[currency.upper()])
+
+
+def all_tables() -> dict[str, dict[str, float]]:
+    """Every fixed price table, for the pricing page."""
+    from services import doubt
+    return {"gcse": gcse_table(), "bundle": gcse_bundle_table(), "sat": sat_table(), "normal": normal_prices(),
+            **{k: {c: float(v) for c, v in doubt.PRICES[k].items()} for k in ("doubt", "plus", "annual")}}
