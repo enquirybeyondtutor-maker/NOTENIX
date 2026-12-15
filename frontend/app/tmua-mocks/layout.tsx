@@ -4,7 +4,7 @@ import { SITE } from "@/lib/site";
 const title = "TMUA Mock Series for January 2027: 10 Full Computer-Based Mocks";
 const description =
   "10 full TMUA mocks before the 4–8 January 2027 test, on screen and timed like the real thing, plus a Baseline Mock, " +
-  "rankings, worked solutions and topic sets on request. £99 if you enrol by 24 November, then £109.";
+  "rankings, worked solutions and topic sets on request. £109 for the whole series.";
 
 export const metadata: Metadata = {
   title,

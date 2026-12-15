@@ -127,12 +127,19 @@ async def create_order(data: OrderIn, db: AsyncSession = Depends(get_db)):
     user = (await db.execute(select(User).where(User.id == p.user_id))).scalar_one()
     want = currency_for(data.country)
     if not p.gateway_order_id and p.currency.upper() == "GBP" and want != "GBP":
-        # Prices are set in GBP; charge today's local price instead (the one the site shows).
-        from routers.payments import gbp_rates
-        rate = (await gbp_rates()).get(want)
-        if rate:
+        # Prices are set in GBP. A course with a fixed price in the payer's currency (pricing.py
+        # tables, the one the site shows) is charged that; anything else GBP at today's rate.
+        from services import pricing
+        fixed = pricing.local_price(p.course, p.amount, want) if p.purpose == "revision" else None
+        if fixed:
             p.price_gbp = p.amount
-            p.amount, p.currency = float(tidy(p.amount * rate, want)), want
+            p.amount, p.currency = fixed, want
+        else:
+            from routers.payments import gbp_rates
+            rate = (await gbp_rates()).get(want)
+            if rate:
+                p.price_gbp = p.amount
+                p.amount, p.currency = float(tidy(p.amount * rate, want)), want
     if not p.gateway_order_id:
         order = await _razorpay("POST", "/orders", {
             "amount": minor_units(p.amount, p.currency), "currency": p.currency.upper(),

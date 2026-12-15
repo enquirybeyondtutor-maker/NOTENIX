@@ -124,23 +124,45 @@ function loadAccounts() {
 /** The plan price an account's fixed `amount` applies to. */
 export const FULL_ACCESS_GBP = 149;
 
-/** What a visitor pays for `gbp`, in their currency when we have an account for their
- *  country (its fixed `amount` wins for the £149 plan), else GBP. */
-export function priceFor(gbp: number, account: Account | undefined, rates: Record<string, number> | null): string {
+/** A plan's fixed price in each currency (backend services/pricing.py), e.g. {GBP: 99, INR: 7999}. */
+export type PriceTable = Record<string, number>;
+
+/** What a visitor pays for `gbp`, in their currency when we have an account for their country:
+ *  the plan's fixed local price (`table`) when there is one, else the account's fixed `amount`
+ *  for the £149 plan, else today's rate. GBP otherwise. */
+export function priceFor(gbp: number, account: Account | undefined, rates: Record<string, number> | null, table?: PriceTable | null): string {
   const cur = account?.currency?.toUpperCase();
   if (!account || !cur || cur === "GBP") return formatMoney(gbp, "GBP");
+  if (table?.[cur] && table.GBP === gbp) return formatMoney(table[cur], cur);
   return (gbp === FULL_ACCESS_GBP && account.amount) || localAmount(gbp, cur, rates) || formatMoney(gbp, "GBP");
 }
 
+/** Plans with a fixed price table (keys of /api/payments/price-tables). */
+export type Plan = "gcse" | "bundle" | "sat" | "normal" | "doubt" | "plus" | "annual";
+
+let tablesPromise: Promise<Record<string, PriceTable> | null> | null = null;
+function loadTables() {
+  tablesPromise ??= fetch("/api/payments/price-tables").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+  return tablesPromise;
+}
+
+/** The fixed price table of every plan (fetched once per page). */
+export function usePriceTables(): Record<string, PriceTable> | null {
+  const [t, setT] = useState<Record<string, PriceTable> | null>(null);
+  useEffect(() => { loadTables().then(setT); }, []);
+  return t;
+}
+
 /** The visitor's local price for a GBP amount, or null when it's just GBP. */
-export function useLocalPrice(gbp: number): string | null {
+export function useLocalPrice(gbp: number, plan?: Plan): string | null {
   const country = useCountry();
   const rates = useRates();
+  const tables = usePriceTables();
   const [accounts, setAccounts] = useState<Account[] | null>(null);
   useEffect(() => { loadAccounts().then(setAccounts); }, []);
   if (!accounts || !country) return null;
   const { shown, local } = pickAccounts(accounts, country);
   if (!local) return null;
-  const p = priceFor(gbp, shown[0], rates);
+  const p = priceFor(gbp, shown[0], rates, plan ? tables?.[plan] : null);
   return p.startsWith("£") ? null : p;
 }

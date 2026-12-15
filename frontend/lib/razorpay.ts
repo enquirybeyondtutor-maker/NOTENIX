@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { localAmount, formatMoney } from "@/lib/country";
+import { localAmount, formatMoney, type PriceTable } from "@/lib/country";
 
 // Online payments through Razorpay (backend routers/razorpay.py). A checkout saves its payment
 // with paid_via = ONLINE_VIA, then calls pay(reference) to open Razorpay Checkout. Razorpay shows
@@ -81,7 +81,9 @@ const COUNTRY_CURRENCY: Record<string, string> = {
 export const onlineCurrency = (country: string) => COUNTRY_CURRENCY[country] || "GBP";
 
 /** What paying a GBP price online costs this visitor, e.g. 99 → "₹10,899" in India, "£99" in the UK. */
-export function onlinePrice(gbp: number, country: string, rates: Record<string, number> | null): string {
+export function onlinePrice(gbp: number, country: string, rates: Record<string, number> | null, table?: PriceTable | null): string {
   const cur = onlineCurrency(country);
+  // A course with a fixed price in this currency is charged that (backend pricing.local_price).
+  if (table?.[cur] && table.GBP === gbp) return formatMoney(table[cur], cur);
   return localAmount(gbp, cur, rates) || formatMoney(gbp, "GBP");
 }

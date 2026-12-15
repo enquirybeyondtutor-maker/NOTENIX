@@ -222,7 +222,7 @@ export default function LandingPage() {
             Your next mock, marked by a tutor
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-lg text-brand-100">
-            Join Beyond Tutors and get Notenix included, wherever you study: UK, US, India, the Middle East and beyond.
+            Join Beyond Tutors and get Notenix at the Beyond Tutors price, wherever you study: UK, US, India, the Middle East and beyond.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Button href="/request" variant="inverse" size="lg">
