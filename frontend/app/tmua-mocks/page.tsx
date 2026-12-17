@@ -3,7 +3,10 @@ import { AlarmClock, ArrowRight, CalendarDays, CheckCircle2, ClipboardList, Gaug
 import { Button } from "@/components/ui/Button";
 import FactValue from "@/components/FactValue";
 import TmuaSeriesPrice from "@/components/TmuaSeriesPrice";
-import { SERIES, SCHEDULE } from "@/lib/tmuaSeries";
+import { SERIES, SCHEDULE, UAT_DEADLINES_URL } from "@/lib/tmuaSeries";
+
+// Re-render hourly so deadline "Open"/"Closed" labels stay current.
+export const revalidate = 3600;
 
 // Public page for the Notenix TMUA Mock Series (January 2027). Everything sits behind enrolment
 // and payment: /tmua-mocks/enrol creates a locked account that opens once the payment is confirmed.
@@ -143,17 +146,25 @@ export default function TmuaMocksPage() {
           </div>
 
           <h3 className="mt-10 text-xs font-semibold uppercase tracking-[0.14em] text-ink-subtle">Key dates</h3>
-          <div className="mt-3 grid gap-3 sm:grid-cols-3">
-            {keyDates.map((r) => (
-              <div key={r.title} className={`rounded-xl border p-4 ${r.kind === "exam" ? "border-brand-200 bg-brand-50" : "border-orange-200 bg-orange-50"}`}>
-                <p className={`flex items-center gap-1.5 text-sm font-semibold ${r.kind === "exam" ? "text-brand-700" : "text-orange-700"}`}>
-                  <AlarmClock size={14} /> {r.day} {r.date}
-                </p>
-                <p className="mt-1 text-sm text-ink">{r.kind === "exam" ? "Your TMUA: 4–8 January 2027" : r.title.replace("UAT-UK deadline: ", "")}</p>
-                {r.kind === "deadline" && <p className="mt-0.5 text-xs text-ink-muted">{r.title.startsWith("UAT-UK") ? "UAT-UK deadline" : "Book your test before this"}</p>}
-              </div>
-            ))}
+          <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {keyDates.map((r) => {
+              const closed = r.kind === "deadline" && new Date(r.at) <= new Date();
+              return (
+                <div key={r.title} className={`rounded-xl border p-4 ${r.kind === "exam" ? "border-brand-200 bg-brand-50" : closed ? "border-line bg-canvas" : "border-orange-200 bg-orange-50"}`}>
+                  <p className={`flex items-center gap-1.5 text-sm font-semibold ${r.kind === "exam" ? "text-brand-700" : closed ? "text-ink-muted" : "text-orange-700"}`}>
+                    <AlarmClock size={14} aria-hidden="true" /> {r.day} {r.date} {r.at.slice(0, 4)}
+                    {r.kind === "deadline" && <span className={`ml-auto rounded-full px-2 py-0.5 text-[11px] font-semibold ${closed ? "bg-ink/10 text-ink" : "bg-orange-100 text-orange-800"}`}>{closed ? "Closed" : "Open"}</span>}
+                  </p>
+                  <p className="mt-1 text-sm text-ink">{r.kind === "exam" ? "Your TMUA: 4–8 January 2027" : r.title.replace("UAT-UK deadline: ", "").replace(/^./, (c) => c.toUpperCase())}</p>
+                  {r.kind === "deadline" && <p className="mt-0.5 text-xs text-ink-muted">UAT-UK deadline</p>}
+                </div>
+              );
+            })}
           </div>
+          <p className="mt-3 text-xs text-ink-muted">
+            Deadlines are set by UAT-UK, not Notenix. Always check the{" "}
+            <a href={UAT_DEADLINES_URL} target="_blank" rel="noopener noreferrer" className="font-medium text-brand-700 underline">official UAT-UK timetable</a>.
+          </p>
         </div>
       </section>
 

@@ -4,13 +4,13 @@ import { useParams } from "next/navigation";
 import { Lock, LogIn, Check, BadgeCheck, Clock } from "lucide-react";
 import { PageContainer } from "@/components/ui/Page";
 import { Button } from "@/components/ui/Button";
+import LocalPrice from "@/components/LocalPrice";
 
 // Landing page for "Continue in Notenix" links from the Beyond Tutors revision
 // library (thebeyondtutors.com/revision/<subject>/<course>/<topic>). The full
 // notes / worksheets / topic questions are not written yet, so signed-in
 // students with live access see "coming soon"; everyone else sees the plans.
 
-const BT = "https://www.thebeyondtutors.com";
 const KINDS: Record<string, string> = { notes: "Revision notes", worksheet: "Worksheet", questions: "Topic questions" };
 const SUBJECTS: Record<string, string> = { "computer-science": "Computer Science" };
 const LEVELS: Record<string, string> = { gcse: "GCSE", igcse: "IGCSE", "a-level": "A-Level" };
@@ -127,26 +127,14 @@ export default function RevisionResourcePage() {
             )}
           </div>
 
-          <div className="mt-6 grid gap-6 md:grid-cols-2">
+          <div className="mt-6 max-w-md">
             <div className="card flex flex-col p-7">
               <h2 className="text-lg font-semibold text-ink">Notenix full access</h2>
-              <p className="mt-3"><span className="text-4xl font-bold text-ink">£{plan.gbp}</span><span className="text-ink-muted"> / year</span></p>
+              <p className="mt-3"><LocalPrice gbp={plan.gbp} plan={plan.key ? "gcse" : "normal"} className="text-4xl font-bold text-ink" subClassName="text-sm text-ink-muted" /><span className="text-ink-muted"> / year</span></p>
               <ul className="mt-5 flex-1 space-y-2.5 text-sm text-ink">
                 {PLAN_FEATURES.map((f) => <li key={f} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-brand-600" />{f}</li>)}
               </ul>
-              <Button href={`/revision/checkout?${plan.key ? `course=${plan.key}&` : ""}returnTo=${encodeURIComponent(here)}`} variant="secondary" className="mt-7 w-full">Pay £{plan.gbp}</Button>
-            </div>
-            <div className="card relative flex flex-col p-7 ring-2 ring-brand-500">
-              <span className="absolute -top-3 left-6 rounded-full bg-brand-600 px-3 py-1 text-xs font-bold text-white">Best value</span>
-              <h2 className="text-lg font-semibold text-ink">Beyond Tutors students</h2>
-              <p className="mt-3"><span className="text-4xl font-bold text-ink">£49</span><span className="text-ink-muted"> / year</span></p>
-              <ul className="mt-5 flex-1 space-y-2.5 text-sm text-ink">
-                {["Everything in full access", "Your own tutor sets homework and tests", "Free during your trial class"].map((f) => (
-                  <li key={f} className="flex gap-2"><BadgeCheck size={16} className="mt-0.5 shrink-0 text-brand-600" />{f}</li>
-                ))}
-              </ul>
-              <Button href={`/login?returnTo=${encodeURIComponent(here)}`} className="mt-7 w-full">I&apos;m a Beyond Tutors student · Sign in</Button>
-              <a href={`${BT}/book`} className="mt-3 text-center text-sm font-semibold text-brand-600">Not a student yet? Join Beyond Tutors</a>
+              <Button href={`/revision/checkout?${plan.key ? `course=${plan.key}&` : ""}returnTo=${encodeURIComponent(here)}`} className="mt-7 w-full">Buy full access</Button>
             </div>
           </div>
         </>

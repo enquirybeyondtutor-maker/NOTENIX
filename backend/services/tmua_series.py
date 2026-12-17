@@ -50,7 +50,8 @@ MOCKS = [
     (10, datetime(2027, 1, 2, 10), "Real exam level"),
 ]
 DEADLINES = [
-    (datetime(2026, 12, 14), "UAT-UK deadline: access arrangements & bursary requests"),
+    (datetime(2026, 12, 7, 18), "UAT-UK deadline: access arrangements, 6pm GMT"),
+    (datetime(2026, 12, 14, 18), "UAT-UK deadline: bursary requests, 6pm GMT"),
     (datetime(2026, 12, 21, 18), "TMUA booking closes, 6pm GMT"),
 ]
 

@@ -149,16 +149,16 @@ export default function RequestForm() {
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Student's full name">
-              <Input required value={guest.full_name} onChange={setG("full_name")} maxLength={120} placeholder="e.g. Priya Patel" />
+              <Input required autoComplete="name" value={guest.full_name} onChange={setG("full_name")} maxLength={120} placeholder="e.g. Priya Patel" />
             </Field>
             <Field label="Email">
-              <Input required type="email" value={guest.email} onChange={setG("email")} placeholder="you@example.com" />
+              <Input required type="email" autoComplete="email" value={guest.email} onChange={setG("email")} placeholder="you@example.com" />
             </Field>
             <Field label="WhatsApp number" hint="With country code, e.g. +61 412 345 678">
-              <Input required type="tel" value={guest.whatsapp} onChange={setG("whatsapp")} placeholder="+44 7700 900123" />
+              <Input required type="tel" autoComplete="tel" value={guest.whatsapp} onChange={setG("whatsapp")} placeholder="+44 7700 900123" />
             </Field>
             <Field label="Choose a password" hint="At least 8 characters. You'll sign in with it to sit your test.">
-              <Input required type="password" minLength={8} value={guest.password} onChange={setG("password")} />
+              <Input required type="password" autoComplete="new-password" minLength={8} value={guest.password} onChange={setG("password")} />
             </Field>
           </div>
         </div>
@@ -167,7 +167,7 @@ export default function RequestForm() {
       {price && (
         <p className="text-sm text-ink-muted">
           {price.price > 0
-            ? <>Price: <b className="text-ink">{price.currency} {price.price.toFixed(2)}</b> per test, paid by bank transfer from any country.</>
+            ? <>Price: <b className="text-ink">{price.currency} {price.price.toFixed(2)}</b> per test, paid online by card or by bank transfer.</>
             : paper
               ? <>Your first marked paper is <b className="text-ink">free</b>. Your upload page opens straight away. For
                   more marked papers, subscribe to Notenix or join Beyond Tutors.</>

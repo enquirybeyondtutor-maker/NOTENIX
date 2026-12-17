@@ -38,7 +38,7 @@ export async function generateMetadata({ params }: { params: Promise<{ exam: str
 const STEPS = [
   { icon: Send, title: "Request a test", desc: "Tell us your exam and when you want to sit it." },
   { icon: ClipboardCheck, title: "We send it", desc: "Our team assigns a full mock to your Notenix account." },
-  { icon: PenLine, title: "Sit it online", desc: "Timed, exam-style, on any device." },
+  { icon: PenLine, title: "Sit it online", desc: "Timed and exam-style, in your web browser." },
   { icon: UserCheck, title: "Tutor marks it", desc: "Get your score, written feedback and next steps." },
 ];
 

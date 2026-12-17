@@ -106,7 +106,7 @@ class BuyIn(BaseModel):
 @router.post("/buy")
 async def buy(data: BuyIn, user: User = Depends(get_current_user), db: AsyncSession = Depends(get_db)):
     """The student says they've paid for a course; it unlocks once an admin confirms."""
-    if not course_svc.is_course(data.course) and not course_svc.is_bundle(data.course):
+    if not course_svc.is_sellable(data.course):
         raise HTTPException(400, "Please choose a course.")
     if (await db.execute(select(Payment.id).where(
             Payment.user_id == user.id, Payment.status == "claimed", Payment.course == data.course))).first():

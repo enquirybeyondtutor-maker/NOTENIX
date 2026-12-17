@@ -245,14 +245,14 @@ export const EXAMS: Exam[] = [
   {
     slug: "tara",
     name: "TARA",
-    fullName: "Test of Academic Reasoning for Admissions",
+    fullName: "Test of Academic Reasoning for University Admission",
     title: "TARA Practice Tests: Critical Thinking & Problem Solving Mocks",
     description:
       "TARA practice online: a free diagnostic, timed Critical Thinking and Problem Solving mocks, skill drills, a score estimate on the 1.0–9.0 scale and tutor-marked Writing Task essays.",
     keywords: ["TARA practice", "TARA mock test", "TARA test of academic reasoning", "TARA critical thinking", "TARA problem solving", "UAT-UK TARA preparation"],
     tagline: "Critical Thinking and Problem Solving mocks, skill drills and tutor-marked essays for the TARA.",
     intro:
-      "The TARA (Test of Academic Reasoning for Admissions) is run by UAT-UK and used by a growing number of UK universities for courses across the humanities, social sciences and beyond. It tests how well you reason, not what you have memorised: analysing arguments, solving unfamiliar problems with numbers and data, and writing a clear, balanced essay under time pressure. Notenix trains all three.",
+      "The TARA (Test of Academic Reasoning for University Admission) is run by UAT-UK and used by a growing number of UK universities for courses across the humanities, social sciences and beyond. It tests how well you reason, not what you have memorised: analysing arguments, solving unfamiliar problems with numbers and data, and writing a clear, balanced essay under time pressure. Notenix trains all three.",
     facts: [
       { label: "Modules", value: "Critical Thinking · Problem Solving · Writing" },
       { label: "Per module", value: "40 minutes" },
@@ -304,7 +304,7 @@ export const EXAMS: Exam[] = [
       },
     ],
     faqs: [
-      { q: "What is the TARA?", a: "The Test of Academic Reasoning for Admissions is an admissions test run by UAT-UK. It has three 40-minute modules: Critical Thinking, Problem Solving and a Writing Task." },
+      { q: "What is the TARA?", a: "The Test of Academic Reasoning for University Admission is an admissions test run by UAT-UK. It has three 40-minute modules: Critical Thinking, Problem Solving and a Writing Task." },
       { q: "Which universities require the TARA?", a: "A growing number of UK universities use it for selected courses. Requirements change from year to year, so always check the admissions page of each course you are applying for." },
       { q: "How is the TARA scored?", a: "Critical Thinking and Problem Solving are reported on a 1.0–9.0 scale, with no penalty for wrong answers. The Writing Task essay is not scored on that scale; it is sent to the universities you apply to. Notenix gives you a score estimate after each practice test and a tutor's feedback on your essays." },
       { q: "Are the Notenix TARA questions official?", a: "No. Every question is original, written by our team to match the style and difficulty of the real test. For official practice material, use the UAT-UK website." },

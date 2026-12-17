@@ -1,5 +1,5 @@
 "use client";
-import { forwardRef } from "react";
+import { Children, cloneElement, forwardRef, isValidElement, useId } from "react";
 import { cn } from "@/lib/utils";
 
 export const Input = forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(
@@ -36,6 +36,11 @@ export const Select = forwardRef<HTMLSelectElement, React.SelectHTMLAttributes<H
 );
 Select.displayName = "Select";
 
+/**
+ * A labelled form field. With a single control as its child, the label is tied to it
+ * (htmlFor/id), and the hint or error is announced with it (aria-describedby), so clicking
+ * the label focuses the control and screen readers read the field's name and help.
+ */
 export function Field({
   label,
   hint,
@@ -47,14 +52,25 @@ export function Field({
   error?: string;
   children: React.ReactNode;
 }) {
+  const auto = useId();
+  const only = Children.count(children) === 1 && isValidElement(children) ? (children as React.ReactElement<any>) : null;
+  const id: string = only?.props.id || `f${auto.replace(/:/g, "")}`;
+  const helpId = error || hint ? `${id}-help` : undefined;
+  const control = only
+    ? cloneElement(only, {
+        id,
+        "aria-describedby": [only.props["aria-describedby"], helpId].filter(Boolean).join(" ") || undefined,
+        "aria-invalid": error ? true : only.props["aria-invalid"],
+      })
+    : children;
   return (
     <div className="space-y-1.5">
-      {label && <label className="block text-sm font-medium text-ink">{label}</label>}
-      {children}
+      {label && <label htmlFor={only ? id : undefined} className="block text-sm font-medium text-ink">{label}</label>}
+      {control}
       {error ? (
-        <p className="text-xs text-red-600">{error}</p>
+        <p id={helpId} className="text-xs text-red-600">{error}</p>
       ) : hint ? (
-        <p className="text-xs text-ink-subtle">{hint}</p>
+        <p id={helpId} className="text-xs text-ink-subtle">{hint}</p>
       ) : null}
     </div>
   );

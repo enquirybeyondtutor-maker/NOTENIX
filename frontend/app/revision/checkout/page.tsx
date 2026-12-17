@@ -16,8 +16,9 @@ import NotenixIdPreview from "@/components/NotenixIdPreview";
 import PayMethodChoice, { type PayMethod } from "@/components/PayMethodChoice";
 import { ONLINE_VIA, useOnlinePay, payOnline, payError, onlinePrice } from "@/lib/razorpay";
 
-// One course a year for students outside Beyond Tutors: GCSE £99 a subject, all four GCSEs £349
-// (?course=gcse-bundle), SAT £99, anything else £149. The backend prices the chosen course.
+// One course: GCSE £99 a subject, all four GCSEs £349 (?course=gcse-bundle), SAT £99 (until the
+// student's SAT day), anything else £149 a year. The backend prices the chosen course; the page
+// shows it in the visitor's local currency.
 // Payment is online through Razorpay (switched on as soon as it's paid), or by Wise card link /
 // bank transfer: the student tells us here, and an admin confirms it in /admin/requests.
 
@@ -35,7 +36,7 @@ function startHref(course: string): string {
 export default function RevisionCheckout() {
   const [info, setInfo] = useState<{ accounts: Account[]; price: number; currency: string; pay_link?: string; standard_price?: number; local_prices?: Record<string, number> } | null>(null);
   const [returnTo, setReturnTo] = useState<string | null>(null);
-  const [form, setForm] = useState({ course: "", full_name: "", email: "", password: "", paid_via: "", payer_name: "", payer_note: "", payer_dob: "", payer_country: "" });
+  const [form, setForm] = useState({ course: "", full_name: "", email: "", password: "", paid_via: "", payer_name: "", payer_note: "", payer_dob: "", payer_country: "", sat_test_date: "" });
   const [catalogue, setCatalogue] = useState<Course[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -74,6 +75,14 @@ export default function RevisionCheckout() {
       .catch(() => setInfo((i) => i ?? { accounts: [], price: 149, currency: "GBP" }));
   }, [form.course]);
   const courseName = form.course === BUNDLE ? BUNDLE_NAME : catalogue.find((c) => c.key === form.course)?.name;
+  const isSat = form.course === "sat";
+  // What the student gets for how long: SAT runs until their SAT day; everything else a year.
+  const satDay = isSat && /^\d{4}-\d{2}-\d{2}$/.test(form.sat_test_date)
+    ? new Date(`${form.sat_test_date}T12:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric" }) : "";
+  const accessText = isSat
+    ? (satDay ? `until the end of your SAT day, ${satDay}` : "until your SAT date (enter it above)")
+    : "for 12 months from when your payment is confirmed";
+  const per = isSat ? "until your SAT" : "/ year";
 
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -81,11 +90,12 @@ export default function RevisionCheckout() {
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.course) { setError("Please choose your course."); return; }
+    if (isSat && !satDay) { setError("Please enter your SAT date: your access runs until that day."); return; }
     setBusy(true); setError("");
     try {
       const { data } = await paymentsAPI.revisionCheckout(online
         ? { ...form, paid_via: ONLINE_VIA, payer_name: form.payer_name || form.full_name, payer_note: "" }
-        : form);
+        : form);   // sat_test_date is only used for the SAT course
       if (data.access_token) saveAuth(data.access_token, data.user);   // the course is open on a trial already
       setDone({ reference: data.reference, login_id: data.login_id, signed_in: !!data.access_token, online });
       setBusy(false);
@@ -119,7 +129,7 @@ export default function RevisionCheckout() {
           <h1 className="mt-4 text-2xl font-bold text-ink">Finish paying {price}</h1>
           <p className="mt-2 text-sm text-ink-muted">
             Your account is ready but the payment isn&apos;t finished yet. Open the secure payment window to pay by
-            card{country === "IN" ? ", UPI or netbanking" : ""}; {courseName || "your course"} switches on for a year as soon as it&apos;s paid.
+            card{country === "IN" ? ", UPI or netbanking" : ""}; {courseName || "your course"} switches on as soon as it&apos;s paid, {accessText}.
           </p>
           {error && <p className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
           <Button onClick={() => openPayment(done.reference)} loading={busy} className="mt-6 w-full"><Lock size={15} /> Pay {price} now</Button>
@@ -137,10 +147,10 @@ export default function RevisionCheckout() {
           <h1 className="mt-4 text-2xl font-bold text-ink">{done.paid ? "Payment complete" : "Payment received for checking"}</h1>
           <p className="mt-2 text-sm text-ink-muted">
             Reference <b className="font-mono text-ink">{done.reference}</b>. {done.paid
-              ? <>Thank you: {courseName || "your course"} {form.course === BUNDLE ? "are" : "is"} now on for a year, and we&apos;ve emailed your receipt to {form.email}.</>
+              ? <>Thank you: {courseName || "your course"} {form.course === BUNDLE ? "are" : "is"} now on, {accessText}, and we&apos;ve emailed your receipt to {form.email}.</>
               : <>We match it to our bank account, usually within a few hours, then email you. {done.signed_in
-              ? <>You can start {courseName || "your course"} now; it becomes a full year as soon as the payment is confirmed.</>
-              : <>{courseName || "Your course"} {form.course === BUNDLE ? "switch" : "switches"} on for a year as soon as it&apos;s confirmed.</>}</>}
+              ? <>You can start {courseName || "your course"} now; full access ({accessText}) starts as soon as the payment is confirmed.</>
+              : <>{courseName || "Your course"} {form.course === BUNDLE ? "switch" : "switches"} on as soon as it&apos;s confirmed, {accessText}.</>}</>}
           </p>
           {done.login_id && (
             <div className="mx-auto mt-5 max-w-sm rounded-xl border border-brand-200 bg-brand-50/60 p-4 text-left text-sm">
@@ -163,12 +173,12 @@ export default function RevisionCheckout() {
     <PageContainer className="max-w-3xl">
       <p className="text-sm font-semibold text-brand-600">Notenix course access</p>
       <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink sm:text-3xl">
-        {form.course ? <>{courseName}: {price} / year</> : <>{price} / year per course</>}
+        {form.course ? <>{courseName}: {price} {per}</> : <>Choose your course</>}
       </h1>
       <p className="mt-1 text-sm text-ink-muted">
         {form.course === BUNDLE
           ? "All four GCSE sciences and maths for a year: diagnostics, topic drills, practice papers and tutor-marked test requests."
-          : "Practice papers, revision resources and tutor-marked test requests for your course. GCSE and SAT £99, other courses £149. Add more courses any time."}
+          : "Practice papers, revision resources and tutor-marked test requests for your course. Prices are shown in your local currency and update when you choose a course. Add more courses any time."}
       </p>
 
       <form onSubmit={submit} className="mt-6 space-y-6">
@@ -187,14 +197,32 @@ export default function RevisionCheckout() {
                 className="w-full rounded-lg border border-line bg-white px-3.5 py-2.5 text-sm text-ink outline-none focus:border-brand-500" />
             )}
           </Field>
-          <Field label="Student's full name"><Input required value={form.full_name} onChange={set("full_name")} placeholder="e.g. Priya Patel" /></Field>
+          {isSat && (
+            <Field label="Your SAT date" hint="Your Notenix SAT access runs until the end of this day. Not booked yet? Pick the sitting you're aiming for; we can move it later.">
+              <Input required type="date" value={form.sat_test_date} onChange={set("sat_test_date")} min={new Date().toISOString().slice(0, 10)} />
+            </Field>
+          )}
+          <Field label="Student's full name"><Input required autoComplete="name" value={form.full_name} onChange={set("full_name")} placeholder="e.g. Priya Patel" /></Field>
           <Field label="Email" hint="We send your receipt and updates here. Your Notenix user ID is made from the student's name, e.g. priya@notenix.com.">
-            <Input required type="email" value={form.email} onChange={set("email")} placeholder="you@example.com" /></Field>
+            <Input required type="email" autoComplete="email" value={form.email} onChange={set("email")} placeholder="you@example.com" /></Field>
           <NotenixIdPreview name={form.full_name} />
           <Field label="Choose a password" hint="At least 8 characters. You'll sign in with your Notenix user ID and this password.">
-            <Input required type="password" minLength={8} value={form.password} onChange={set("password")} />
+            <Input required type="password" autoComplete="new-password" minLength={8} value={form.password} onChange={set("password")} />
           </Field>
         </div>
+
+        {form.course && (
+          <section aria-label="Order summary" className="card p-6">
+            <h2 className="font-semibold text-ink">Order summary</h2>
+            <dl className="mt-3 grid grid-cols-[auto,1fr] gap-x-6 gap-y-2 text-sm">
+              <dt className="text-ink-muted">Course</dt><dd className="text-ink">{courseName}</dd>
+              <dt className="text-ink-muted">Total</dt><dd className="font-semibold text-ink">{online ? price : bankPrice}</dd>
+              <dt className="text-ink-muted">Access</dt><dd className="text-ink">{accessText.charAt(0).toUpperCase() + accessText.slice(1)}</dd>
+              <dt className="text-ink-muted">Renewal</dt><dd className="text-ink">None: nothing renews automatically</dd>
+              <dt className="text-ink-muted">Starts</dt><dd className="text-ink">{online ? "As soon as the online payment succeeds" : "When we confirm your bank transfer (usually within a few hours); we email you"}</dd>
+            </dl>
+          </section>
+        )}
 
         <div className="card space-y-4 p-6">
           <h2 className="flex items-center gap-2 font-semibold text-ink"><Landmark size={16} /> 2. Pay {price}</h2>
@@ -252,8 +280,8 @@ export default function RevisionCheckout() {
         <Button type="submit" loading={busy} className="w-full"><Lock size={15} /> {online ? <>Create my account and pay {price}</> : <>I&apos;ve paid {price} · create my account</>}</Button>
         <p className="flex items-center justify-center gap-1.5 text-xs text-ink-muted">
           <ShieldCheck size={13} /> {online
-            ? "Payments are processed securely by Razorpay. Your course switches on for a year as soon as you've paid."
-            : "We never ask for card numbers or bank passwords. You can start your course straight away; it becomes a full year once we confirm your payment."}
+            ? `Payments are processed securely by Razorpay. Your course switches on as soon as you've paid, ${accessText}.`
+            : `We never ask for card numbers or bank passwords. You can start your course straight away; full access (${accessText}) starts once we confirm your payment.`}
         </p>
       </form>
     </PageContainer>

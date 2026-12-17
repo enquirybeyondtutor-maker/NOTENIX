@@ -1,14 +1,7 @@
 "use client";
-import { useEffect, useState } from "react";
-import { satAPI, satCurrency } from "@/lib/satApi";
-import { useCountry } from "@/lib/country";
+import LocalPrice from "@/components/LocalPrice";
 
-/** The Notenix SAT price in the visitor's currency ($129 until their country is known). */
+/** The Notenix SAT price in the visitor's currency: the same amount the pricing page and checkout show. */
 export default function SatPrice({ className = "" }: { className?: string }) {
-  const country = useCountry();
-  const [label, setLabel] = useState("$129");
-  useEffect(() => {
-    if (country) satAPI.price(satCurrency(country)).then((r) => setLabel(r.data.label)).catch(() => {});
-  }, [country]);
-  return <span className={className}>{label}</span>;
+  return <LocalPrice gbp={99} plan="sat" className={className} subClassName="text-sm font-normal text-ink-subtle" />;
 }

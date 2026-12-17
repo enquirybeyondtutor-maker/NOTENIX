@@ -1,6 +1,7 @@
 """Manual payments: students pay by bank transfer (Wise or a local account) and an admin
 confirms the money arrived. Free to run: no payment gateway, no fees beyond the bank's."""
 import json
+import re
 from datetime import datetime, timedelta
 from html import escape
 
@@ -216,7 +217,7 @@ def _public_price(course: str | None) -> dict:
 
 
 def _known_course(course: str | None) -> bool:
-    return bool(course) and (course_svc.is_course(course) or course_svc.is_bundle(course))
+    return course_svc.is_sellable(course)
 
 
 @router.get("/user-id")
@@ -255,6 +256,7 @@ class RevisionCheckoutIn(BaseModel):
     payer_note: str | None = None
     payer_dob: str | None = None   # optional; helps match Wise payments
     payer_country: str | None = None   # payer's country of residence
+    sat_test_date: str | None = None   # YYYY-MM-DD; SAT access ends after this day (services/courses.sat_end)
 
 
 @router.post("/revision-checkout")
@@ -282,6 +284,8 @@ async def revision_checkout(data: RevisionCheckoutIn, db: AsyncSession = Depends
                     password_hash=hash_password(data.password), role="student", is_verified=True)
         db.add(user)
     user.access_kind, user.access_until = "pending", now  # locked until the payment is confirmed
+    if data.course == "sat" and data.sat_test_date and re.fullmatch(r"\d{4}-\d{2}-\d{2}", data.sat_test_date):
+        user.sat_test_date = data.sat_test_date
     await db.flush()
     # Enrol & pay: with a course chosen, the student starts straight away on a trial of it
     # (settings.trial_days); confirming the payment turns it into a paid year, rejecting it ends it.

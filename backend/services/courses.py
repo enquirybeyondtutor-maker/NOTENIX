@@ -78,8 +78,36 @@ _LEVEL_WORDS = [  # (regex on the lowercased text, curriculum key); igcse before
 ]
 
 
-def catalogue() -> list[dict]:
-    """Every course, grouped for pickers: admissions tests first, then each curriculum."""
+# Curriculum + subject pairs that are not real qualifications (website audit, Dec 2026: checkout
+# offered "AP Further Maths", "AP Combined Science", "AP Accounting"). They are never sold; the
+# names stay known only so any old enrolment keeps its label.
+NOT_OFFERED = {
+    "further_maths": {"ib", "ap", "cbse", "icse"},
+    "science": {"a-level", "ib", "ap", "hsc", "vce", "qce", "wace", "ncea"},
+    "accounting": {"gcse", "ib", "ap", "hsc"},
+    "business": {"ap"},
+    "psychology": {"igcse", "hsc"},
+}
+# Official names where "<curriculum> <subject>" is not what the qualification is called.
+OFFICIAL_NAMES = {
+    "ap-maths": "AP Precalculus, Calculus BC or Statistics",
+    "ap-physics": "AP Physics (1, 2 or C)",
+    "ap-computer_science": "AP Computer Science A",
+    "ap-economics": "AP Microeconomics or Macroeconomics",
+    "ap-geography": "AP Human Geography",
+    "ap-history": "AP US, World or European History",
+    "ap-english_literature": "AP English Literature and Composition",
+    "ap-english_language": "AP English Language and Composition",
+    "ib-business": "IB Business Management",
+}
+
+
+def _offered(ck: str, sk: str) -> bool:
+    return ck not in NOT_OFFERED.get(sk, ())
+
+
+def _all_courses() -> list[dict]:
+    """Every course key ever used, offered or not (for names of existing enrolments)."""
     out = [{"key": k, "name": v, "group": "Admissions tests"} for k, v in EXAMS.items()]
     for ck, cn in CURRICULA.items():
         for sk, sn in SUBJECTS.items():
@@ -88,11 +116,21 @@ def catalogue() -> list[dict]:
                     out += [{"key": f"{ck}-{mk}", "name": f"{cn} {mn}", "group": cn}
                             for mk, mn, _ in MATHS_COURSES[ck]]
                 continue
-            out.append({"key": f"{ck}-{sk}", "name": f"{cn} {sn}", "group": cn})
+            key = f"{ck}-{sk}"
+            out.append({"key": key, "name": OFFICIAL_NAMES.get(key, f"{cn} {sn}"), "group": cn,
+                        "offered": _offered(ck, sk)})
     return out
 
 
-_NAMES = {c["key"]: c["name"] for c in catalogue()}
+def catalogue() -> list[dict]:
+    """Every course on sale, grouped for pickers: admissions tests first, then each curriculum."""
+    return [{k: v for k, v in c.items() if k != "offered"} for c in _all_courses() if c.get("offered", True)]
+
+
+_UNSOLD = {c["key"] for c in _all_courses() if not c.get("offered", True)}
+
+
+_NAMES = {c["key"]: c["name"] for c in _all_courses()}
 # Older single-maths keys ("hsc-maths") stay valid for enrolments made before the split;
 # they open every maths course of that curriculum.
 _NAMES.update({f"{ck}-maths": f"{CURRICULA[ck]} Maths (all)" for ck in MATHS_COURSES})
@@ -131,6 +169,12 @@ def course_name(key: str) -> str:
 
 def is_course(key: str) -> bool:
     return key in _NAMES
+
+
+def is_sellable(key: str | None) -> bool:
+    """A course (or bundle) a student can buy. Rejects combinations that are not real
+    qualifications, whatever the browser sends."""
+    return bool(key) and ((is_course(key) and key not in _UNSOLD) or is_bundle(key))
 
 
 def norm_subject(text: str | None) -> str | None:
@@ -269,6 +313,20 @@ def sync_access(user, rows: list) -> None:
     user.access_until = until
 
 
+def sat_end(user, now: datetime | None = None) -> datetime | None:
+    """Paid SAT access runs until the end of the student's SAT day (the date they gave us).
+    None if they have not given a future date within the next 13 months; the caller then
+    falls back to the standard year."""
+    raw = getattr(user, "sat_test_date", None)
+    try:
+        day = datetime.strptime(raw or "", "%Y-%m-%d")
+    except ValueError:
+        return None
+    now = now or datetime.utcnow()
+    end = day + timedelta(days=1)   # through the whole exam day
+    return end if now < end <= now + timedelta(days=396) else None
+
+
 async def grant(user, course: str, access: str, db: AsyncSession, until: datetime | None = None,
                 payment_id: int | None = None):
     """Give (or extend) a course. access: trial | year | none (no end date) | until (a date).
@@ -286,7 +344,7 @@ async def grant(user, course: str, access: str, db: AsyncSession, until: datetim
         e.kind, e.until = "trial", until or now + timedelta(days=settings.trial_days)
     elif access == "year":
         start = e.until if (e.kind == "paid" and e.until and e.until > now) else now
-        e.kind, e.until = "paid", start + timedelta(days=settings.subscription_days)
+        e.kind, e.until = "paid", (sat_end(user, now) if course == "sat" else None) or start + timedelta(days=settings.subscription_days)
     elif access == "none":
         e.kind, e.until = "paid", None
     elif access == "until" and until:

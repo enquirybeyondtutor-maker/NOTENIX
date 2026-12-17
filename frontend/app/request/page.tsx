@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 const STEPS = [
   { icon: Send, title: "Request", desc: "Choose your exam and tell us what you need." },
   { icon: ClipboardCheck, title: "We send it", desc: "A tutor picks a suitable mock and it appears in your account." },
-  { icon: PenLine, title: "You sit it", desc: "Timed and exam-style, on any device." },
+  { icon: PenLine, title: "You sit it", desc: "Timed and exam-style, in your web browser." },
   { icon: UserCheck, title: "Tutor marks it", desc: "Score, written feedback and what to work on next." },
 ];
 

@@ -31,17 +31,26 @@ const TEACHER_LINKS: NavItem[] = [
   { href: "/teacher/reports", label: "Reports", icon: FileBarChart },
 ];
 
-// Exams with the full engine (diagnostic, drills, mocks) get their own place in the menu.
-// Every other exam is listed on the homepage (/#exams) and in the footer.
+// Every course with a public page is reachable from the menu, grouped by qualification;
+// "All courses" opens the full list on the homepage (/#exams).
 const PUBLIC_LINKS: NavItem[] = [
-  { href: "/sat", label: "SAT" },
+  { href: "/#exams", label: "All courses" },
   {
-    href: "/gcse-maths", label: "GCSE",
+    href: "/sat", label: "SAT & AP",
+    children: [
+      { href: "/sat", label: "SAT" },
+      { href: "/ap-calc-ab", label: "AP Calculus AB" },
+    ],
+  },
+  {
+    href: "/gcse-maths", label: "GCSE & IGCSE",
     children: [
       { href: "/gcse-maths", label: "GCSE Maths" },
       { href: "/gcse-biology", label: "GCSE Biology" },
       { href: "/gcse-chemistry", label: "GCSE Chemistry" },
       { href: "/gcse-physics", label: "GCSE Physics" },
+      { href: "/igcse", label: "IGCSE" },
+      { href: "/igcse-maths", label: "IGCSE Maths" },
     ],
   },
   {
@@ -61,9 +70,24 @@ const PUBLIC_LINKS: NavItem[] = [
       { href: "/tara", label: "TARA" },
     ],
   },
-  { href: "/ks3", label: "KS3" },
-  { href: "/middle-school", label: "Middle School (US)" },
-  { href: "/ontario", label: "Ontario (Canada)" },
+  {
+    href: "/hsc", label: "Australia & NZ",
+    children: [
+      { href: "/hsc", label: "HSC (NSW)" },
+      { href: "/vce", label: "VCE (Victoria)" },
+      { href: "/qce", label: "QCE (Queensland)" },
+      { href: "/wace", label: "WACE (Western Australia)" },
+      { href: "/ncea", label: "NCEA (New Zealand)" },
+    ],
+  },
+  {
+    href: "/ks3", label: "Schools",
+    children: [
+      { href: "/ks3", label: "KS3 (Years 7 to 9)" },
+      { href: "/middle-school", label: "Middle School (US)" },
+      { href: "/ontario", label: "Ontario (Canada)" },
+    ],
+  },
   { href: "/request", label: "Request a test" },
   { href: "/pricing", label: "Pricing" },
 ];
@@ -146,12 +170,15 @@ export default function Navbar() {
       { href: "/admin", label: "Admin", icon: Shield }];
   }
 
+  // The public menu is long: show it in full only from 1280px wide (xl); signed-in menus from 1024px (lg).
+  const wide = isAuthed ? "lg" : "xl";
+
   return (
     <header className="print:hidden fixed inset-x-0 top-0 z-50 border-b border-line bg-white/80 backdrop-blur-xl">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
         <div className="flex items-center gap-8">
           {org ? <OrgLogo org={org} /> : <Logo />}
-          <nav className="hidden items-center gap-1 lg:flex">
+          <nav className={`hidden items-center gap-1 ${wide === "xl" ? "xl:flex" : "lg:flex"}`}>
             {links.map(({ href, label, children }) => {
               if (children) return <NavMenu key={label} label={label} items={children} pathname={pathname} />;
               const active = pathname === href || (href !== "/" && href !== "/admin" && !href.includes("#") && pathname.startsWith(href));
@@ -174,7 +201,7 @@ export default function Navbar() {
 
         <div className="flex items-center gap-2">
           {isAuthed ? (
-            <div className="hidden items-center gap-3 lg:flex">
+            <div className={`hidden items-center gap-3 ${wide === "xl" ? "xl:flex" : "lg:flex"}`}>
               <Link href="/settings" title="Account settings"
                 className="flex items-center gap-2.5 rounded-lg border border-line py-1.5 pl-1.5 pr-3 transition-colors hover:bg-slate-50">
                 <span className="grid h-7 w-7 place-items-center rounded-md bg-brand-600 text-xs font-semibold text-white">
@@ -194,13 +221,13 @@ export default function Navbar() {
               </button>
             </div>
           ) : (
-            <div className="hidden items-center gap-2 lg:flex">
+            <div className={`hidden items-center gap-2 ${wide === "xl" ? "xl:flex" : "lg:flex"}`}>
               <Button href="/login" size="sm">Sign in</Button>
             </div>
           )}
 
           <button
-            className="relative grid h-9 w-9 place-items-center rounded-lg text-ink-muted hover:bg-slate-100 lg:hidden"
+            className={`relative grid h-9 w-9 place-items-center rounded-lg text-ink-muted hover:bg-slate-100 ${wide === "xl" ? "xl:hidden" : "lg:hidden"}`}
             onClick={() => setOpen(!open)}
             aria-label={totalBadge > 0 ? `Menu, ${totalBadge} things from your tutor` : "Menu"}
           >
@@ -211,7 +238,7 @@ export default function Navbar() {
       </div>
 
       {open && (
-        <div className="border-t border-line bg-white px-4 py-3 lg:hidden">
+        <div className={`border-t border-line bg-white px-4 py-3 ${wide === "xl" ? "xl:hidden" : "lg:hidden"}`}>
           <nav className="space-y-1">
             {links.map(({ href, label, children }) => children ? (
               <div key={label}>

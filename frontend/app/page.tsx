@@ -24,16 +24,24 @@ export const metadata: Metadata = {
   alternates: { canonical: SITE },
 };
 
+/** A card's second line: the full name, or (when that only repeats the card title) the boards it covers. */
+function cardSubtitle(e: { name: string; fullName: string; title: string }): string {
+  if (e.fullName !== e.name) return e.fullName;
+  const boards = e.title.match(/\(([^)]+)\)/)?.[1];
+  if (boards) return `${boards} boards`;
+  return e.name.startsWith("AP ") ? "College Board Advanced Placement exam" : e.fullName;
+}
+
 const REQUEST_STEPS = [
   { icon: Send, title: "Request a test", desc: "Pick your exam: SAT, ESAT, TMUA, GCSE, A-Level, HSC, VCE, NCEA and more." },
   { icon: ClipboardList, title: "We send it", desc: "A tutor chooses a full mock that fits and it lands in your account." },
-  { icon: GraduationCap, title: "Sit it online", desc: "Timed, exam-style, on any device, from anywhere." },
+  { icon: GraduationCap, title: "Sit it online", desc: "Timed and exam-style, in your web browser, from anywhere." },
   { icon: UserCheck, title: "A tutor marks it", desc: "Your score, written feedback and exactly what to work on next." },
 ];
 
 const STEPS = [
   { n: "01", title: "Get your tests", desc: "Your tutor sets homework and timed tests, or you pick practice for your exam.", icon: ClipboardList },
-  { n: "02", title: "Sit them anywhere", desc: "Exam-style, timed, on any device, from wherever you study.", icon: GraduationCap },
+  { n: "02", title: "Sit them anywhere", desc: "Exam-style and timed, in your web browser, from wherever you study.", icon: GraduationCap },
   { n: "03", title: "Get marked fast", desc: "Instant marks and grade estimates, with tutor feedback on full mocks.", icon: UserCheck },
   { n: "04", title: "Watch your progress", desc: "See your weak topics, track your scores and know exactly what to revise next.", icon: BarChart3 },
 ];
@@ -137,7 +145,7 @@ export default function LandingPage() {
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6">
           <div className="max-w-2xl">
             <span className="eyebrow">Choose your exam</span>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight text-ink">Free practice for every major exam</h2>
+            <h2 className="mt-3 text-3xl font-bold tracking-tight text-ink">Free practice for your exam</h2>
             <p className="mt-3 text-ink-muted">Each page has free sample questions you can answer right now, with worked solutions.</p>
           </div>
           <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -147,7 +155,7 @@ export default function LandingPage() {
                   <h3 className="text-lg font-bold text-ink">{e.name}</h3>
                   <ArrowRight size={16} className="text-ink-subtle transition-transform group-hover:translate-x-0.5 group-hover:text-brand-600" />
                 </div>
-                <p className="mt-1 text-xs font-medium text-ink-subtle">{e.fullName}</p>
+                <p className="mt-1 text-xs font-medium text-ink-subtle">{cardSubtitle(e)}</p>
                 <p className="mt-3 text-sm text-ink-muted">{e.tagline}</p>
               </Link>
             ))}
@@ -222,14 +230,14 @@ export default function LandingPage() {
             Your next mock, marked by a tutor
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-lg text-brand-100">
-            Join Beyond Tutors and get Notenix at the Beyond Tutors price, wherever you study: UK, US, India, the Middle East and beyond.
+            Request a mock for your course, sit it online and get it back marked, with written feedback on what to work on next.
           </p>
           <div className="mt-8 flex flex-wrap justify-center gap-3">
             <Button href="/request" variant="inverse" size="lg">
               Request a test <ArrowRight size={18} />
             </Button>
-            <Button href="https://www.thebeyondtutors.com/book" variant="outline-inverse" size="lg">
-              Book a free trial class
+            <Button href="/pricing" variant="outline-inverse" size="lg">
+              See pricing
             </Button>
           </div>
         </div>

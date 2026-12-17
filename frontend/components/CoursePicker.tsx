@@ -3,8 +3,12 @@ import { grouped, type Course } from "@/lib/coursesApi";
 
 /** <select> of every course, grouped (Admissions tests, GCSE, IGCSE, A-Level…). */
 export default function CoursePicker({
-  catalogue, value, onChange, exclude = [], placeholder = "Add a course…", className = "", disabled,
+  catalogue, value, onChange, exclude = [], placeholder = "Add a course…", className = "", disabled, required, ...aria
 }: {
+  id?: string;
+  required?: boolean;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
   catalogue: Course[];
   value: string;
   onChange: (key: string) => void;
@@ -14,7 +18,7 @@ export default function CoursePicker({
   disabled?: boolean;
 }) {
   return (
-    <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={className}>
+    <select {...aria} value={value} disabled={disabled} required={required} onChange={(e) => onChange(e.target.value)} className={className}>
       <option value="">{placeholder}</option>
       {grouped(catalogue.filter((c) => !exclude.includes(c.key))).map(([group, list]) => (
         <optgroup key={group} label={group}>

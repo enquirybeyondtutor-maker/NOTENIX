@@ -65,7 +65,7 @@ EXAMS: dict[str, dict] = {
     },
     "tara": {
         "name": "TARA",
-        "full_name": "Test of Academic Reasoning for Admissions (UAT-UK)",
+        "full_name": "Test of Academic Reasoning for University Admission (UAT-UK)",
         "course": "tara",
         # The two multiple-choice modules. The third module (the Writing Task, an essay) is
         # not scored on the scale; students send essays for tutor marking through test requests.

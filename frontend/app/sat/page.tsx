@@ -33,7 +33,7 @@ const FAQS = [
   { q: "How accurate is the diagnostic?", a: "It is 26 questions across every SAT skill area, so it gives an estimated score band rather than an exact score. A full practice test narrows your estimate down." },
   { q: "Are these official College Board questions?", a: "No. Every Notenix SAT question is original, written by our tutors to match the Digital SAT's style, skills and difficulty. Use the College Board's Bluebook practice tests too." },
   { q: "How is my score worked out?", a: "Your section scores are Notenix estimates on the official 200–800 scale, based on how many questions you get right and which Module 2 you reached. The real SAT uses the College Board's own scoring, so treat ours as a close guide." },
-  { q: "What happens after the free week?", a: "Your account stays, with your scores. To keep practising, choose Notenix SAT until your test date (12 months of access). Nothing renews by itself." },
+  { q: "What happens after the free week?", a: "Your account stays, with your scores. To keep practising, choose Notenix SAT: one payment gives you access until the end of your SAT day. Nothing renews by itself." },
   { q: "Can I get help from a tutor?", a: "Yes. Beyond Tutors runs live 1:1 SAT classes, and you can request a tutor review of a practice test." },
 ];
 
@@ -62,10 +62,10 @@ export default function SatLanding() {
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
               <Button href="/sat/diagnostic" size="lg">Take the free diagnostic <ArrowRight size={18} /></Button>
-              <Button href="/sat/diagnostic" size="lg" variant="secondary">Start a free week</Button>
+              <Button href="#plans" size="lg" variant="secondary">See the price</Button>
               <Button href="/revision/checkout?course=sat" size="lg" variant="secondary">Enrol &amp; pay</Button>
             </div>
-            <p className="mt-3 text-sm text-ink-subtle">No sign-up for the diagnostic · Free for 7 days after · No card needed</p>
+            <p className="mt-3 text-sm text-ink-subtle">Start with the diagnostic (no sign-up). Afterwards you can open a free 7-day trial of the full course · No card needed</p>
             <p className="mt-2 text-sm"><a href="/sat/skills" className="font-medium text-brand-600 hover:underline">Browse all 30 SAT skills with free practice questions</a></p>
           </div>
           <div className="card p-6">
@@ -113,12 +113,12 @@ export default function SatLanding() {
               <div className="mt-2"><SatPrice className="text-4xl font-bold text-ink" /> <span className="text-sm text-ink-subtle">one payment</span></div>
               <ul className="mt-6 space-y-2.5 text-sm text-ink-muted">
                 {["Full-length adaptive practice tests", "Score out of 1600 after every test", "All eight SAT skill areas tracked",
-                  "Worked explanations for every question", "Countdown to your test date", "Free for the first 7 days", "Access for 12 months, enough for your test and a resit"]
+                  "Worked explanations for every question", "Countdown to your test date", "Free for the first 7 days", "Access until the end of your SAT day"]
                   .map((x) => <li key={x} className="flex gap-2"><Check size={16} className="mt-0.5 shrink-0 text-emerald-600" /> {x}</li>)}
               </ul>
               <Button href="/sat/diagnostic" className="mt-8 w-full">Start with the free diagnostic <ArrowRight size={16} /></Button>
               <Button href="/revision/checkout?course=sat" variant="secondary" className="mt-3 w-full">Enrol &amp; pay now</Button>
-              <p className="mt-3 text-center text-xs text-ink-subtle">Pay once by bank transfer from any country. Nothing renews by itself.</p>
+              <p className="mt-3 text-center text-xs text-ink-subtle">Pay online by card, or by bank transfer. Nothing renews by itself.</p>
             </div>
           </div>
         </div>

@@ -71,7 +71,7 @@ export default function SatContinue() {
   if (done && done.online && !done.paid) {
     return (
       <PageContainer className="max-w-xl">
-        <FinishOnlinePay reference={done.reference} price={price.label} what="Notenix SAT (12 months)" country={country}
+        <FinishOnlinePay reference={done.reference} price={price.label} what="Notenix SAT (until your SAT day)" country={country}
           onPaid={() => setDone({ ...done, paid: true })} />
       </PageContainer>
     );
@@ -85,9 +85,9 @@ export default function SatContinue() {
           <h1 className="mt-4 text-2xl font-bold text-ink">{done.paid ? "Payment complete" : <>Thank you! We&apos;re checking your payment</>}</h1>
           <p className="mt-2 text-sm text-ink-muted">
             Reference <b className="font-mono text-ink">{done.reference}</b>. {done.paid
-              ? <>Thank you: Notenix SAT is back on until your test (12 months), all your scores are kept, and we&apos;ve emailed your receipt.</>
+              ? <>Thank you: Notenix SAT is back on until the end of your SAT day, all your scores are kept, and we&apos;ve emailed your receipt.</>
               : <>We match it to our bank account, usually within a few hours,
-            then email you. Notenix SAT then switches back on until your test (12 months), and all your scores are kept.</>}
+            then email you. Notenix SAT then switches back on until the end of your SAT day, and all your scores are kept.</>}
           </p>
           <Button href="/login" className="mt-6">Go to sign in</Button>
         </div>
@@ -101,7 +101,7 @@ export default function SatContinue() {
       <h1 className="mt-1 text-2xl font-bold tracking-tight text-ink sm:text-3xl">{price.label}, one payment</h1>
       <p className="mt-1 text-sm text-ink-muted">
         Full adaptive practice tests with a score out of 1600, skill drills, your study plan to test day and a weekly
-        progress email. 12 months of access, enough for your test and a resit. Nothing renews by itself.
+        progress email. Access runs until the end of your SAT day (the date in your profile). Nothing renews by itself.
       </p>
 
       <form onSubmit={submit} className="mt-6 space-y-6">

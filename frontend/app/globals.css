@@ -13,7 +13,7 @@
   --line-strong: 203 213 225; /* slate-300 */
   --ink: 15 23 42;            /* slate-900 */
   --ink-muted: 71 85 105;     /* slate-600 */
-  --ink-subtle: 148 163 184;  /* slate-400 */
+  --ink-subtle: 100 116 139;  /* slate-500: 4.6:1+ on white and canvas (WCAG AA). Was slate-400 (2.56:1). */
   --brand: 79 70 229;         /* indigo-600 */
   --success: 5 150 105;
   --warning: 217 119 6;

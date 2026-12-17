@@ -1,11 +1,17 @@
 "use client";
-import { useLocalPrice, type Plan } from "@/lib/country";
+import { useCountry, usePriceTables, useRates, type Plan } from "@/lib/country";
+import { onlinePrice } from "@/lib/razorpay";
 
-// Shows the price in the visitor's currency (e.g. "A$290") with the GBP price beside it.
-// UK and unknown visitors see the GBP price only. Server render shows GBP.
-// With `plan`, the plan's fixed local price is shown (the one charged), not GBP at today's rate.
+// Shows the price in the visitor's own currency (e.g. "₹7,999" in India, "US$129" in the US) with
+// the GBP price beside it. It uses the same rule as checkout's online payment (lib/razorpay
+// onlinePrice), so the amount on every marketing page is the amount charged at checkout.
+// With `plan`, the plan's fixed local price is shown. UK, unknown and server render: GBP only.
 export default function LocalPrice({ gbp, plan, className, subClassName }: { gbp: number; plan?: Plan; className?: string; subClassName?: string }) {
-  const local = useLocalPrice(gbp, plan);
+  const country = useCountry();
+  const rates = useRates();
+  const tables = usePriceTables();
+  const shown = country ? onlinePrice(gbp, country, rates, plan ? tables?.[plan] : null) : null;
+  const local = shown && !shown.startsWith("£") ? shown : null;
   return (
     <>
       <span className={className}>{local ?? `£${gbp}`}</span>
