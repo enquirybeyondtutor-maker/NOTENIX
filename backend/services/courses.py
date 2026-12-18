@@ -137,6 +137,12 @@ _NAMES.update({f"{ck}-maths": f"{CURRICULA[ck]} Maths (all)" for ck in MATHS_COU
 # Fixed-term series (not sold through the course catalogue): services/tmua_series.py
 _NAMES["tmua-mocks-jan27"] = "TMUA Mock Series (January 2027)"
 _NAMES["11plus-mocks-2027"] = "11+ Mock Series (2027)"   # services/eleven_series.py
+# Singapore primary Science Olympiad & DSA programme (tutor-led, given by the admin, never sold).
+# Its content is anything labelled PSLE / Singapore / SPSO; work a tutor assigns is open anyway.
+SG_OLYMPIAD = "sg-olympiad"
+_NAMES[SG_OLYMPIAD] = "Singapore Science Olympiad & DSA"
+_UNSOLD.add(SG_OLYMPIAD)   # admin-granted only: is_sellable() refuses it at checkout
+_SG_WORDS = re.compile(r"\b(psle|spso|singapore)\b")
 # GCSE / IGCSE Maths 2027 courses (season or monthly): services/maths_2027.py
 _NAMES["gcse-maths-2027"] = "GCSE Maths 2027 Course"
 _NAMES["igcse-maths-2027"] = "IGCSE Maths 2027 Course"
@@ -208,6 +214,8 @@ def content_course(level: str | None, subject: str | None, board: str | None = N
     exam = _exam(subject) or _exam(level) or _exam(board)
     if exam:
         return exam
+    if any(_SG_WORDS.search((t or "").lower()) for t in (level, subject, board)):
+        return SG_OLYMPIAD
     cur = _curriculum(level) or _curriculum(board) or _curriculum(subject)
     if not cur:
         return None
